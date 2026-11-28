@@ -410,15 +410,18 @@
     d.preRun=null;
     autoStatus('Receiver LOG polling stopped. Reconnect SquachWatch to resume automatic matching.');
   }
-  function sendReceiver(command){
+  function sendReceiver(command,beforeWrite){
     // A single write queue is shared by 1.5s LOG polling and desktop controls.
-    // This prevents a user control command from colliding with a pending LOG write.
+    // A LOG parser must begin only when the command REACHES this queue, not
+    // when it is requested; otherwise an older response can be misattributed
+    // to a later RF test while a USB write is still queued.
     var d=devices.receiver,port=d.port;
     var task=receiverWrites.then(async function(){
       if(!port||d.port!==port||!port.writable)return false;
       var writer=null;
       try{
         writer=port.writable.getWriter();
+        if(beforeWrite&&!beforeWrite())return false;
         await writer.write(new TextEncoder().encode(command+'\n'));
         if(command!=='LOG')append('receiver','> '+command+'\n');
         return true;
@@ -431,35 +434,44 @@
     return task;
   }
   async function requestWatchSnapshot() {
-    var d=devices.receiver;
-    if(!d.port||!d.port.writable)return null;
+    var d=devices.receiver,port=d.port,session=d.session;
+    if(!port||!port.writable||receiverMirror||receiverNative)return null;
     if(d.pending)return d.pending.promise;
-    var requestedAt=Date.now();
-    if(!d.parser.start(requestedAt))return null;
+    // Reserve this poll now, but leave the parser idle until the LOG command
+    // is about to enter the serial writer. Any old rows in the queue are not
+    // evidence from this request.
     var pending={promise:null,resolve:null,timeout:null};
     pending.promise=new Promise(function(resolve){pending.resolve=resolve;});
     d.pending=pending;
-    pending.timeout=setTimeout(function(){
-      if(d.pending===pending){
-        d.pending=null;d.parser.cancel();
-        autoStatus('LOG response timed out. Confirm SquachWatch serial baud and connection.');
-        for(var n=trials.length-1;n>=0;n--){
-          var t=trials[n];
-          if(t._epoch===epoch && t._receiverSession===d.session &&
-             t._startedAt && Date.now()>=t._startedAt &&
-             (!t._endedAt||Date.now()<=t._endedAt+5000)){
-            t._logTimeouts=(t._logTimeouts||0)+1;
-            break;
-          }
-        }
-        pending.resolve(null);
-      }
-    },3800);
     try{
-      if(!(await sendReceiver('LOG')))throw new Error('USB LOG write did not complete');
+      var sent=await sendReceiver('LOG',function(){
+        if(d.pending!==pending||d.port!==port||d.session!==session||
+           receiverMirror||receiverNative)return false;
+        var requestedAt=Date.now();
+        if(!d.parser.start(requestedAt))return false;
+        pending.timeout=setTimeout(function(){
+          if(d.pending===pending){
+            d.pending=null;d.parser.cancel();
+            autoStatus('LOG response timed out. Confirm SquachWatch serial baud and connection.');
+            for(var n=trials.length-1;n>=0;n--){
+              var t=trials[n];
+              if(t._epoch===epoch && t._receiverSession===d.session &&
+                 t._startedAt && Date.now()>=t._startedAt &&
+                 (!t._endedAt||Date.now()<=t._endedAt+5000)){
+                t._logTimeouts=(t._logTimeouts||0)+1;
+                break;
+              }
+            }
+            pending.resolve(null);
+          }
+        },3800);
+        return true;
+      });
+      if(!sent)throw new Error('USB LOG write did not complete');
     }catch(e){
       if(d.pending===pending){
-        d.pending=null;d.parser.cancel();clearTimeout(pending.timeout);
+        d.pending=null;d.parser.cancel();
+        if(pending.timeout!==null)clearTimeout(pending.timeout);
         pending.resolve(null);
       }
       autoStatus('Cannot request LOG from SquachWatch: '+e.message);
