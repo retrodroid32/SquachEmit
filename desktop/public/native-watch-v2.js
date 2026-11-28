@@ -65,6 +65,14 @@
       if(/^UI STATUS 2 /.test(line))return {kind:'status',text:line};
       const st=state(line);
       if(st){
+        // The v2 state sequence is uint16 and wraps naturally. Refuse delayed
+        // older packets after a newer state, including privacy transitions.
+        // READY/reset establishes a new session; same-sequence updates remain
+        // valid so immediate screen/privacy changes are not hidden.
+        if(stateNow){
+          const advance=(st.seq-stateNow.seq+65536)%65536;
+          if(advance>32767)return {kind:'ignored'};
+        }
         if(stateNow&&(st.seq!==stateNow.seq||st.screen!==stateNow.screen||st.width!==stateNow.width||
            st.height!==stateNow.height||st.rotation!==stateNow.rotation||
            st.privacy!==stateNow.privacy||st.kind!==stateNow.kind)){

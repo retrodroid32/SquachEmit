@@ -66,6 +66,25 @@ test('LIST request sequence is independent from state but ROW and END must match
   assert.equal(m.feed('UI ROW 2 9 0 7 1 -63 1 12345 0 AA:BB:CC:XX:XX:XX -').kind,'row');
   assert.equal(m.feed('UI END 2 9').kind,'list');
 });
+test('late v2 state cannot roll screen or privacy state backwards',()=>{
+  const m=v2.create();
+  m.feed('UI STATE 2 41 3 320 240 1 1000 0 2');
+  m.feed('UI STATE 2 42 3 320 240 1 1200 1 2');
+  assert.equal(m.snapshot().state.privacy,true);
+  assert.equal(m.feed('UI STATE 2 41 3 320 240 1 1000 0 2').kind,'ignored');
+  assert.equal(m.snapshot().state.privacy,true,'late state must not revoke privacy');
+  assert.equal(m.feed('UI STATE 2 40 1 320 240 1 900 0 1').kind,'ignored');
+  assert.equal(m.snapshot().state.screen,3,'old MAIN state cannot replace DEVICES');
+});
+test('v2 state sequence rollover and reset support new device sessions',()=>{
+  const m=v2.create();
+  m.feed('UI STATE 2 65535 3 320 240 1 1000 1 2');
+  assert.equal(m.feed('UI STATE 2 0 1 320 240 1 1100 0 1').kind,'state');
+  assert.equal(m.snapshot().state.screen,1);
+  m.reset();
+  assert.equal(m.feed('UI STATE 2 2 3 320 240 1 100 1 2').kind,'state');
+  assert.equal(m.snapshot().state.privacy,true);
+});
 test('Windows local router serves decoder before controller, keeping pixel mode primary',()=>{
   const main=read('desktop/main.cjs');
   assert.ok(main.includes("name==='/desktop/native-watch-v2.js'"));
