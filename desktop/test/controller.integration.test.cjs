@@ -55,6 +55,7 @@ test('Windows rail renders authentic USB frame and translates canvas pointer to 
   };
   const win={
     SQEWorkbenchDesktop:api,SQEMirrorCodec:mirrorCodec,SQECydNative:native,
+    SQEWatchNativeV2:require('../public/native-watch-v2.js'),
     addEventListener:(name,callback)=>windowEvents.set(name,callback)
   };
   const context={
@@ -128,6 +129,33 @@ test('Windows rail renders authentic USB frame and translates canvas pointer to 
   assert.ok(commands.some(([r,c])=>r==='receiver'&&c==='MIRROR OFF'));
   assert.equal(canvas.hidden,true,'stopped mirror cannot present stale pixels as live');
 
+  // The new native-v2 probe exposes only source-verified counters; it must
+  // never synthesize LCD pixels or retain sensitive rows across a screen change.
+  click('receiver-ui-on','receiver');
+  await drain();
+  const receiverNative=line=>windowEvents.get('sqe:receiver-ui')({detail:{role:'receiver',line}});
+  assert.ok(commands.some(([r,c])=>r==='receiver'&&c==='UI HELLO'));
+  receiverNative('UI READY 2 SQUACHWATCH TOUCH PARTIAL');
+  await drain();
+  assert.ok(commands.some(([r,c])=>r==='receiver'&&c==='UI GET'));
+  receiverNative('UI STATE 2 11 1 320 240 1 4100 0 1');
+  await drain();
+  assert.ok(commands.some(([r,c])=>r==='receiver'&&c==='UI COUNTS'),
+    'confirmed v2 MAIN must request authoritative counter data');
+  receiverNative('UI COUNTS 2 11 '+require('../public/native-watch-v2.js').groups
+    .slice(0,11).map(([id])=>id+':1:4').join(' '));
+  assert.match(elements.get('dc-receiver-ui').textContent,/PARTIAL v2 TELEMETRY/);
+  assert.match(elements.get('dc-receiver-ui').textContent,/FLOCK: 1\/4/);
+  assert.equal(canvas.hidden,true,'native metadata must not fabricate LCD pixels');
+  receiverNative('UI STATE 2 12 4 320 240 1 4300 1 0');
+  receiverNative('UI STATE 2 13 3 320 240 1 4500 0 2');
+  await drain();
+  assert.ok(commands.some(([r,c])=>r==='receiver'&&c==='UI LIST 0 6'),
+    'confirmed v2 DEVICES must request the real RAM device list');
+  assert.doesNotMatch(elements.get('dc-receiver-ui').textContent,/FLOCK: 1\/4/,
+    'unsupported privacy state must revoke previous counter presentation');
+  click('receiver-ui-off','receiver');
+  await drain();
   // The workbench automatically stops the receiver mirror during a signal
   // test. The UI must hide the old pixels without issuing a duplicate OFF.
   click('mirror-on','receiver');
