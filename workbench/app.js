@@ -1453,8 +1453,11 @@
         }
         if(value==='UI OFF'){
           return sendReceiver(value).then(function(ok){
-            receiverNative=false;
-            if(devices.receiver.port&&!receiverMirror)startWatchPolling();
+            // A failed serial write cannot prove that native streaming stopped.
+            if(ok){
+              receiverNative=false;
+              if(devices.receiver.port&&!receiverMirror)startWatchPolling();
+            }
             return ok;
           });
         }
@@ -1473,8 +1476,10 @@
         }
         if(value==='MIRROR OFF'){
           return sendReceiver(value).then(function(ok){
-            receiverMirror=false;
-            if(devices.receiver.port&&!receiverNative)startWatchPolling();
+            if(ok){
+              receiverMirror=false;
+              if(devices.receiver.port&&!receiverNative)startWatchPolling();
+            }
             return ok;
           });
         }
