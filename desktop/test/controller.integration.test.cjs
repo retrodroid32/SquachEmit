@@ -154,8 +154,27 @@ test('Windows rail renders authentic USB frame and translates canvas pointer to 
     'confirmed v2 DEVICES must request the real RAM device list');
   assert.doesNotMatch(elements.get('dc-receiver-ui').textContent,/FLOCK: 1\/4/,
     'unsupported privacy state must revoke previous counter presentation');
+  assert.equal([...timers.values()].some(t=>t.ms===6000),false,
+    'v2 READY must cancel the native UI handshake timeout');
   click('receiver-ui-off','receiver');
   await drain();
+  // Unsupported receiver firmware can acknowledge serial writes without ever
+  // sending UI READY. The UI timeout must stop telemetry and restore LOG.
+  const offCount=commands.filter(([r,c])=>r==='receiver'&&c==='UI OFF').length;
+  click('receiver-ui-on','receiver');
+  await drain();
+  const timeout=[...timers].find(([,timer])=>timer.ms===6000);
+  assert.ok(timeout,'native UI startup must have a bounded timeout');
+  timers.delete(timeout[0]);timeout[1].fn();
+  await drain();
+  assert.equal(commands.filter(([r,c])=>r==='receiver'&&c==='UI OFF').length,offCount+1,
+    'native timeout must release UI session before receiver LOG can resume');
+  assert.match(elements.get('dc-receiver-ui').textContent,/LOG polling restored/);
+  const gets=commands.filter(([r,c])=>r==='receiver'&&c==='UI GET').length;
+  receiverNative('UI READY 2 SQUACHWATCH TOUCH PARTIAL');
+  await drain();
+  assert.equal(commands.filter(([r,c])=>r==='receiver'&&c==='UI GET').length,gets,
+    'late READY after timeout cannot revive obsolete native session');
   // The workbench automatically stops the receiver mirror during a signal
   // test. The UI must hide the old pixels without issuing a duplicate OFF.
   click('mirror-on','receiver');
