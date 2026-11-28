@@ -453,8 +453,19 @@
         pending.resolve(null);
       }
     },3800);
+    function failLogRequest(e){
+      if(d.pending!==pending)return; // already cancelled or superseded
+      d.pending=null;d.parser.cancel();
+      if(pending.timeout!==null)clearTimeout(pending.timeout);
+      if(pending.queueTimeout!==null)clearTimeout(pending.queueTimeout);
+      pending.resolve(null);
+      autoStatus('Cannot request LOG from SquachWatch: '+e.message);
+    }
+    // Never await the writer queue before returning the pending promise:
+    // the independent queue watchdog must resolve callers even if a previous
+    // USB writer hangs and does not release the serial port.
     try{
-      var sent=await sendReceiver('LOG',function(){
+      void sendReceiver('LOG',function(){
         if(d.pending!==pending||d.port!==port||d.session!==session||
            receiverMirror||receiverNative)return false;
         if(pending.queueTimeout!==null){
@@ -479,17 +490,10 @@
           }
         },3800);
         return true;
-      });
-      if(!sent)throw new Error('USB LOG write did not complete');
-    }catch(e){
-      if(d.pending===pending){
-        d.pending=null;d.parser.cancel();
-        if(pending.timeout!==null)clearTimeout(pending.timeout);
-        if(pending.queueTimeout!==null)clearTimeout(pending.queueTimeout);
-        pending.resolve(null);
-      }
-      autoStatus('Cannot request LOG from SquachWatch: '+e.message);
-    }
+      }).then(function(sent){
+        if(!sent)failLogRequest(new Error('USB LOG write did not complete'));
+      },failLogRequest);
+    }catch(e){failLogRequest(e);}
     return pending.promise;
   }
   function startWatchPolling() {
