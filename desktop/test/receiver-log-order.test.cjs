@@ -7,7 +7,7 @@ const vm=require('node:vm');
 const core=require('../../workbench/core.js');
 
 const app=fs.readFileSync(path.resolve(__dirname,'../../workbench/app.js'),'utf8');
-const start=app.indexOf('  function sendReceiver(command,beforeWrite){');
+const start=app.indexOf('  function stopWatchPolling() {');
 const end=app.indexOf('  function startWatchPolling()',start);
 assert.ok(start>0&&end>start,'exercise actual queued serial writer and LOG polling code');
 
@@ -18,18 +18,19 @@ function setup(){
     write:async bytes=>written.push(new TextDecoder().decode(bytes)),
     releaseLock(){}
   };}}};
-  const receiver={port,parser:core.newWatchLogParser(),pending:null,session:7};
+  const receiver={port,parser:core.newWatchLogParser(),pending:null,session:7,pollTimer:null};
   const context={
     devices:{receiver},receiverMirror:false,receiverNative:false,
     receiverWrites:new Promise(resolve=>{releaseQueue=resolve;}),
     TextEncoder,Date:class Clock extends Date {static now(){return clock;}},
     setTimeout:(callback,ms)=>{const id=nextTimer++;timers.set(id,{callback,ms});return id;},
-    clearTimeout:id=>timers.delete(id),
+    clearTimeout:id=>timers.delete(id),clearInterval:id=>timers.delete(id),
     trials:[],epoch:0,append(){},autoStatus:message=>statuses.push(message)
   };
   vm.runInNewContext(app.slice(start,end)+
     '\nthis.requestWatchSnapshot=requestWatchSnapshot;'+
-    '\nthis.sendReceiver=sendReceiver;',context);
+    '\nthis.sendReceiver=sendReceiver;'+
+    '\nthis.stopWatchPolling=stopWatchPolling;',context);
   return {context,receiver,port,written,timers,statuses,
     release:()=>releaseQueue(),
     setClock:value=>{clock=value;}};
@@ -66,8 +67,7 @@ test('older receiver CSV cannot be attributed to a LOG request queued behind USB
 test('cancelled LOG cannot be written after native/pixel UI takes the receiver port',async()=>{
   const h=setup();
   const pending=h.context.requestWatchSnapshot();
-  const old=h.receiver.pending;
-  old.resolve(null);h.receiver.pending=null;h.receiver.parser.cancel();
+  h.context.stopWatchPolling();
   h.context.receiverNative=true;
   h.release();await flush();
   assert.equal(await pending,null);
@@ -86,4 +86,19 @@ test('reconnected USB port invalidates a queued LOG poll from the old session',a
   assert.deepEqual(h.written,[]);
   assert.equal(h.receiver.pending,null);
   assert.equal(h.receiver.parser.waiting(),false);
+});
+
+test('LOG writer queue timeout cancels an unsent poll without accepting stale CSV',async()=>{
+  const h=setup();
+  const pending=h.context.requestWatchSnapshot();
+  assert.equal(h.receiver.parser.waiting(),false);
+  const [id,watchdog]=[...h.timers].find(([,task])=>task.ms===3800);
+  assert.ok(watchdog,'USB writer must have an independent bounded queue watchdog');
+  h.timers.delete(id);watchdog.callback();
+  assert.equal(h.receiver.pending,null,'timed-out LOG reservation must be cleared');
+  assert.equal(h.receiver.parser.waiting(),false);
+  h.release();await flush();
+  assert.equal(await pending,null);
+  assert.deepEqual(h.written,[],'timeout must cancel any stale queued LOG write');
+  assert.ok(h.statuses.some(s=>s.includes('LOG USB write queue timed out')));
 });
