@@ -13,6 +13,7 @@ test('receiver UI stream is routed independently from genuine LOG evidence',()=>
   assert.match(wb,/desktopEvent\('receiver-ui'/);
   assert.match(wb,/else onWatchLine\(line\.trim\(\)\)/);
   assert.match(wb,/UI \(\?:ON\|OFF\|GET\|TOUCH/);
+  assert.match(wb,/\|HELLO\|COUNTS\|LIST \[0-9\]/);
   assert.match(wb,/batch\.active&&!\/\^\(\?:RADIO\|MEM\|MIRROR OFF\|UI OFF\)/);
 });
 test('desktop retains authentic SquachWatch pixel mirror while adding an explicit state probe',()=>{
