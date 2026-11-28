@@ -24,7 +24,10 @@ test('desktop retains authentic SquachWatch pixel mirror while adding an explici
   assert.match(ui,/UI READY 1 SQUACHWATCH TOUCH STATE/);
   assert.match(ui,/UI STATE 1/);
   assert.match(ui,/Full screen remains available via authentic pixel mirror/);
-  assert.match(ui,/if\(mirrors\.receiver\.active\)await stopMirror\('receiver',true\)/);
+  assert.match(ui,/if\(mirrors\.receiver\.active\)\{/);
+  assert.match(ui,/const stopped=await stopMirror\('receiver',true\)/);
+  assert.match(ui,/if\(!stopped\)\{/);
+  assert.match(ui,/MIRROR OFF write failed/);
   assert.match(ui,/if\(role==='receiver'&&receiverUi\.enabled\)/);
 });
 test('numeric UI STATE frames are parsed fail closed and never depicted as LCD pixels',()=>{

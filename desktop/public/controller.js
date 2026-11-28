@@ -147,8 +147,11 @@
     if(send&&was&&connected){
       const ok=await api.send(role,role==='emitter'?'UI OFF':'MIRROR OFF');
       mirrorNote(role,ok?'USB mirror stopped. LCD view disconnected.':
-        'USB mirror stop was not acknowledged; view is disconnected.');
-    }else mirrorNote(role,'USB mirror offline. Connect to show real LCD pixels.');
+        'USB mirror stop was not acknowledged; reconnect USB before switching views.');
+      return !!ok;
+    }
+    mirrorNote(role,'USB mirror offline. Connect to show real LCD pixels.');
+    return !was||!connected;
   }
   function drawRealFrame(role,frame){
     const canvas=get('dc-canvas-'+role);
@@ -518,7 +521,14 @@
       if(receiverUi.enabled){
         info(role,'Receiver native UI is already starting or active.');return;
       }
-      if(mirrors.receiver.active)await stopMirror('receiver',true);
+      if(mirrors.receiver.active){
+        const stopped=await stopMirror('receiver',true);
+        if(!stopped){
+          info(role,'MIRROR OFF write failed. Reconnect SquachWatch USB before enabling native UI; independent LOG evidence may be unavailable.');
+          return;
+        }
+        if(!api.getState().receiverConnected||api.getState().testActive)return;
+      }
       resetReceiverUiSession();
       const token=receiverUi.session;
       receiverUi.enabled=true;receiverUi.ready=false;

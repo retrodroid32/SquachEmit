@@ -10,6 +10,7 @@ const native=require('../public/native-emitter.js');
 test('Windows rail renders authentic USB frame and translates canvas pointer to MIRROR TOUCH',async()=>{
   const elements=new Map(),windowEvents=new Map(),timers=new Map();
   const commands=[];
+  let failReceiverMirrorOff=false;
   let nextTimer=1;
   function element(id){
     if(elements.has(id))return elements.get(id);
@@ -49,7 +50,8 @@ test('Windows rail renders authentic USB frame and translates canvas pointer to 
     emitterBaud:2000000,batchActive:false};
   const api={
     getState:()=>state,
-    send:(role,cmd)=>{commands.push([role,cmd]);return Promise.resolve(true);},
+    send:(role,cmd)=>{commands.push([role,cmd]);return Promise.resolve(
+      !(failReceiverMirrorOff&&role==='receiver'&&cmd==='MIRROR OFF'));},
     connect:()=>Promise.resolve(),disconnect:()=>Promise.resolve(),
     setEmitterBaud:()=>true,runSelected:()=>Promise.resolve(),exportCsv:()=>{}
   };
@@ -129,6 +131,20 @@ test('Windows rail renders authentic USB frame and translates canvas pointer to 
   assert.ok(commands.some(([r,c])=>r==='receiver'&&c==='MIRROR OFF'));
   assert.equal(canvas.hidden,true,'stopped mirror cannot present stale pixels as live');
 
+  // Do not enable a competing UI serial stream if the receiver fails
+  // to stop an active physical LCD pixel capture.
+  click('mirror-on','receiver');
+  await drain();
+  receive('MIRROR READY RGB332 320x240');
+  await drain();
+  const helloBefore=commands.filter(([r,c])=>r==='receiver'&&c==='UI HELLO').length;
+  failReceiverMirrorOff=true;
+  click('receiver-ui-on','receiver');
+  await drain();
+  assert.equal(commands.filter(([r,c])=>r==='receiver'&&c==='UI HELLO').length,helloBefore,
+    'failed MIRROR OFF must block native UI negotiation');
+  assert.match(elements.get('dc-feedback-receiver').textContent,/MIRROR OFF write failed/);
+  failReceiverMirrorOff=false;
   // The new native-v2 probe exposes only source-verified counters; it must
   // never synthesize LCD pixels or retain sensitive rows across a screen change.
   click('receiver-ui-on','receiver');
