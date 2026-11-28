@@ -18,7 +18,7 @@ function harness(){
     batch:{active:false},preparingBatch:false,startingRun:false,
     awaitingBegin:false,transmitting:false,
     devices:{receiver:{port:{}}},
-    sendReceiver:async command=>{writes.push(command);return true;},
+    sendReceiver:async command=>{writes.push(command);return env.writeOk!==false;},
     sendEmitter:async()=>true,
     stopWatchPolling:()=>{env.pollsStopped=(env.pollsStopped||0)+1;},
     startWatchPolling:()=>{env.pollsStarted=(env.pollsStarted||0)+1;},
@@ -94,5 +94,22 @@ test('RF receiver preflight still stops authentic LCD mirror',async()=>{
   assert.equal(await env.pauseReceiverMirrorForDetection(),true);
   assert.equal(env.receiverMirror,false);
   assert.equal(writes.at(-1),'MIRROR OFF');
+  assert.equal(env.pollsStarted,1);
+});
+
+test('failed UI OFF or MIRROR OFF cannot silently restart LOG collection',async()=>{
+  const {env}=harness();
+  assert.equal(await env.desktopSend('receiver','UI ON'),true);
+  env.writeOk=false;
+  assert.equal(await env.desktopSend('receiver','UI OFF'),false);
+  assert.equal(env.receiverNative,true);
+  assert.equal(env.pollsStarted||0,0);
+  env.writeOk=true;
+  assert.equal(await env.desktopSend('receiver','UI OFF'),true);
+  assert.equal(env.receiverNative,false);
+  assert.equal(await env.desktopSend('receiver','MIRROR ON'),true);
+  env.writeOk=false;
+  assert.equal(await env.desktopSend('receiver','MIRROR OFF'),false);
+  assert.equal(env.receiverMirror,true);
   assert.equal(env.pollsStarted,1);
 });
