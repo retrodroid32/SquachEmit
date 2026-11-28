@@ -76,14 +76,14 @@
       }
       const co=counts(line);
       if(co){
-        if(!stateNow||stateNow.kind!==1||co.seq!==stateNow.seq)return {kind:'ignored'};
+        if(!stateNow||stateNow.kind!==1)return {kind:'ignored'};
         countsNow=co.entries;
         return {kind:'counts',counts:co.entries};
       }
       let m=/^UI LIST 2 (\d{1,5}) (\d{1,3}) (\d{1,2}) (\d{1,2}) (\d{1,2})$/.exec(line);
       if(m){
         const [seq,category,start,total,count]=m.slice(1).map(Number);
-        if(!stateNow||stateNow.kind!==2||seq!==stateNow.seq||seq<1||seq>65535||
+        if(!stateNow||stateNow.kind!==2||seq<1||seq>65535||
            start>63||total>64||count>8||start+count>total||
            list&&list.pending)return {kind:'ignored'};
         list={seq,category,start,total,count,pending:true,items:[]};
