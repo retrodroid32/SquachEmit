@@ -97,8 +97,10 @@ test('LOG writer queue timeout cancels an unsent poll without accepting stale CS
   h.timers.delete(id);watchdog.callback();
   assert.equal(h.receiver.pending,null,'timed-out LOG reservation must be cleared');
   assert.equal(h.receiver.parser.waiting(),false);
+  // Must resolve BEFORE releasing the blocked writer; otherwise the queue
+  // watchdog cannot recover the application from a permanently stalled USB port.
+  assert.equal(await pending,null,'queue timeout must settle callers independently');
   h.release();await flush();
-  assert.equal(await pending,null);
   assert.deepEqual(h.written,[],'timeout must cancel any stale queued LOG write');
   assert.ok(h.statuses.some(s=>s.includes('LOG USB write queue timed out')));
 });
