@@ -23,7 +23,8 @@
   const local={model:null,catalog:native.prepare([]),receivedAt:0};
   const watchV2=window.SQEWatchNativeV2;
   const receiverUi={enabled:false,ready:false,lastAt:0,screen:null,version:0,
-    decoder:watchV2?watchV2.create():null,lastQueryAt:0,lastQueryKind:-1};
+    decoder:watchV2?watchV2.create():null,lastQueryAt:0,lastQueryKind:-1,
+    handshake:null,session:0};
   const watchScreenNames=['BOOT','MAIN','ALERT','LOG','SETTINGS','DIARY','OUTFIT','SCAN','WATCH ALERT','DIAGNOSTICS','HUNT','COLOR CHECK','DETECTION FILTER','OUTFIT UNLOCK','POLICIES','POWER SAVER','PHONE','MESH MENU','MESH WARNING','MESH PHRASE','MESH COMPOSE','BEACON WARNING','SECURITY','LOCKED','PIN ENTRY','SQUAD','UPDATE','WIFI PASSWORD','STATUS LIGHT','NUDGE','SQUAD UPDATE','INVITE','DESK','WIFI NETWORKS','WIFI ADD','SYSTEM PROPERTIES','BINGO','DEX','ALERT RULES','WATCH LIST','HUNT LIST','SD FILES'];
   const mirrors={};
   for(const role of ['receiver','emitter']){
@@ -100,6 +101,17 @@
     '<div class="dc-footnote"><b>NATIVE SQUACHEMIT UI.</b> The right-side interface is drawn on the PC from real hardware state, not captured LCD pixels. Procedural artwork and font fidelity require device testing. SquachWatch receiver mirroring remains optional and separate.</div>';
   function info(role,message){get('dc-feedback-'+role).textContent=message;}
   function mirrorNote(role,message){get('dc-frame-'+role).textContent=message;}
+  function cancelReceiverUiHandshake(){
+    if(receiverUi.handshake!==null)clearTimeout(receiverUi.handshake);
+    receiverUi.handshake=null;
+  }
+  function resetReceiverUiSession(){
+    cancelReceiverUiHandshake();
+    ++receiverUi.session;
+    receiverUi.enabled=false;receiverUi.ready=false;receiverUi.version=0;
+    receiverUi.lastAt=0;receiverUi.lastQueryAt=0;receiverUi.lastQueryKind=-1;
+    if(receiverUi.decoder)receiverUi.decoder.reset();
+  }
   function cancelFrameTimers(role){
     const s=mirrors[role];
     if(s.timeout!==null)clearTimeout(s.timeout);
@@ -206,10 +218,12 @@
   async function startMirror(role){
     if(role==='receiver'&&receiverUi.enabled){
       const ok=await api.send('receiver','UI OFF');
-      receiverUi.enabled=false;receiverUi.ready=false;receiverUi.version=0;
-      if(receiverUi.decoder)receiverUi.decoder.reset();
-      receiverUi.lastQueryAt=0;receiverUi.lastQueryKind=-1;
-      get('dc-receiver-ui').textContent=ok?'State telemetry stopped. Use Start live view for pixel capture.':'Native UI stop could not be confirmed.';
+      if(!ok){
+        info('receiver','Native UI OFF write failed: LCD mirroring cannot start until the receiver UI is stopped.');
+        return;
+      }
+      resetReceiverUiSession();
+      get('dc-receiver-ui').textContent='State telemetry stopped. Use Start live view for pixel capture.';
     }
     const state=api.getState();
     if(mirrors[role].active){
@@ -369,10 +383,8 @@
     const yes=isConnected(role,state),el=get('dc-state-'+role);
     el.textContent=yes?'USB CONNECTED':'OFFLINE';
     el.classList.toggle('online',yes);
-    if(!yes&&role==='receiver'&&receiverUi.enabled){
-      receiverUi.enabled=false;receiverUi.ready=false;receiverUi.version=0;
-      if(receiverUi.decoder)receiverUi.decoder.reset();
-      receiverUi.lastQueryAt=0;receiverUi.lastQueryKind=-1;
+    if(!yes&&role==='receiver'&&(receiverUi.enabled||receiverUi.handshake!==null)){
+      resetReceiverUiSession();
       get('dc-receiver-ui').textContent='Disconnected; native telemetry cleared.';
     }
     if(!yes&&mirrors[role].active){
@@ -503,24 +515,52 @@
       if(!state.receiverConnected||state.testActive){
         info(role,'Connect SquachWatch USB and stop active detection testing first.');return;
       }
+      if(receiverUi.enabled){
+        info(role,'Receiver native UI is already starting or active.');return;
+      }
       if(mirrors.receiver.active)await stopMirror('receiver',true);
-      // Probe optional v2; older firmware may reject HELLO and still accept ON.
+      resetReceiverUiSession();
+      const token=receiverUi.session;
+      receiverUi.enabled=true;receiverUi.ready=false;
+      get('dc-receiver-ui').textContent='Probing SquachWatch native UI protocol…';
+      // Enable host receive before sending UI ON, so a fast READY cannot
+      // arrive between a successful USB write and local state registration.
+      // Older v1 firmware may reject HELLO but still accept UI ON.
       await api.send('receiver','UI HELLO');
+      if(token!==receiverUi.session||!receiverUi.enabled)return;
       const ok=await api.send('receiver','UI ON');
-      if(!ok){info(role,'Native UI probe could not be sent; verify firmware and baud.');return;}
-      receiverUi.enabled=true;receiverUi.ready=false;receiverUi.lastAt=0;receiverUi.version=0;
-      if(receiverUi.decoder)receiverUi.decoder.reset();
-      receiverUi.lastQueryAt=0;receiverUi.lastQueryKind=-1;
+      if(token!==receiverUi.session||!receiverUi.enabled)return;
+      if(!ok){
+        resetReceiverUiSession();
+        info(role,'Native UI ON write failed; structured LOG polling restored.');
+        return;
+      }
       get('dc-receiver-ui').textContent='Waiting for UI READY from SquachWatch LAB firmware…';
       info(role,'Native protocol probe sent. Pixel mirror remains available separately.');
+      if(receiverUi.ready)return;
+      receiverUi.handshake=setTimeout(()=>{
+        receiverUi.handshake=null;
+        if(token!==receiverUi.session||!receiverUi.enabled||receiverUi.ready)return;
+        // Do not silently leave receiver LOG polling disabled forever if
+        // incompatible firmware never acknowledges native UI ON.
+        void api.send('receiver','UI OFF').then(stopped=>{
+          if(token!==receiverUi.session||!receiverUi.enabled||receiverUi.ready)return;
+          if(stopped)resetReceiverUiSession();
+          const message=stopped?
+            'No SquachWatch UI READY within 6 seconds. Native probe stopped; LOG polling restored.':
+            'No SquachWatch UI READY. UI OFF write failed: reconnect receiver USB before scoring LOG.';
+          get('dc-receiver-ui').textContent=message;
+          info(role,message);
+        });
+      },6000);
       return;
     }
     if(role==='receiver'&&action==='receiver-ui-off'){
       const ok=await api.send('receiver','UI OFF');
-      receiverUi.enabled=false;receiverUi.ready=false;receiverUi.version=0;
-      if(receiverUi.decoder)receiverUi.decoder.reset();
-      receiverUi.lastQueryAt=0;receiverUi.lastQueryKind=-1;
-      get('dc-receiver-ui').textContent=ok?'Native UI telemetry stopped. Start live view for LCD pixels.':'UI OFF unavailable or receiver offline.';
+      if(ok)resetReceiverUiSession();
+      get('dc-receiver-ui').textContent=ok?
+        'Native UI telemetry stopped. Start live view for LCD pixels.':
+        'UI OFF write failed. Reconnect the receiver USB before RF scoring.';
       return;
     }
     if(action==='mirror-on'){await startMirror(role);return;}
@@ -738,6 +778,7 @@
   function onReceiverUi({role,line}){
     if(role!=='receiver'||!receiverUi.enabled)return;
     if(receiverUi.decoder&&line==='UI READY 2 SQUACHWATCH TOUCH PARTIAL'){
+      cancelReceiverUiHandshake();
       receiverUi.version=2;receiverUi.ready=true;receiverUi.decoder.reset();
       get('dc-receiver-ui').textContent='SquachWatch v2 partial telemetry ready. Authentic pixel MIRROR remains primary.';
       void api.send('receiver','UI GET');return;
@@ -773,6 +814,7 @@
       return;
     }
     if(line==='UI READY 1 SQUACHWATCH TOUCH STATE'){
+      cancelReceiverUiHandshake();
       receiverUi.version=1;
       receiverUi.ready=true;
       get('dc-receiver-ui').textContent='SquachWatch native UI protocol ready. Waiting for UI STATE…';
@@ -801,9 +843,7 @@
     // Workbench owns UI OFF while restoring independent LOG evidence.
     // Clear the host's native-session state without issuing a duplicate OFF.
     if(receiverUi.enabled){
-      receiverUi.enabled=false;receiverUi.ready=false;receiverUi.version=0;
-      if(receiverUi.decoder)receiverUi.decoder.reset();
-      receiverUi.lastQueryAt=0;receiverUi.lastQueryKind=-1;
+      resetReceiverUiSession();
       get('dc-receiver-ui').textContent='Native telemetry paused for independent LOG capture.';
     }
     mirrorNote('receiver',detail.reason||
