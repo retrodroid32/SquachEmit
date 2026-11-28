@@ -1443,6 +1443,7 @@
         const page=value.match(/^UI LIST ([0-9]{1,3}) ([0-9]{1,2})$/);
         if(page&&(+page[1]>255||+page[2]>8))return Promise.resolve(false);
         if(value==='UI ON'){
+          if(receiverMirror)return Promise.resolve(false);
           if(receiverNative)return Promise.resolve(true);
           receiverNative=true;stopWatchPolling();
           return sendReceiver(value).then(function(ok){
@@ -1473,7 +1474,7 @@
         if(value==='MIRROR OFF'){
           return sendReceiver(value).then(function(ok){
             receiverMirror=false;
-            if(devices.receiver.port)startWatchPolling();
+            if(devices.receiver.port&&!receiverNative)startWatchPolling();
             return ok;
           });
         }
