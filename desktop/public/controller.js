@@ -798,6 +798,14 @@
     // The detection runner owns the serial MIRROR OFF. Hide authentic pixels
     // immediately and cancel outstanding frame timers; don't send it twice.
     resetRole('receiver');
+    // Workbench owns UI OFF while restoring independent LOG evidence.
+    // Clear the host's native-session state without issuing a duplicate OFF.
+    if(receiverUi.enabled){
+      receiverUi.enabled=false;receiverUi.ready=false;receiverUi.version=0;
+      if(receiverUi.decoder)receiverUi.decoder.reset();
+      receiverUi.lastQueryAt=0;receiverUi.lastQueryKind=-1;
+      get('dc-receiver-ui').textContent='Native telemetry paused for independent LOG capture.';
+    }
     mirrorNote('receiver',detail.reason||
       'Receiver LCD paused to collect exact-MAC LOG evidence. Restore after testing.');
     info('receiver','Receiver mirroring paused automatically. '+ 
