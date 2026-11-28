@@ -31,7 +31,7 @@ test('native DEVICES list requires matching sequence and exact row count',()=>{
   m.feed(state(3,2));
   assert.equal(m.feed('UI LIST 2 11 255 0 2 2').kind,'list-start');
   assert.equal(m.feed('UI ROW 2 11 0 7 1 -63 1 12345 0 AA:BB:CC:DD:EE:FF 44524F4E45').kind,'row');
-  assert.equal(m.feed('UI ROW 2 11 1 7 0 -90 30 13456 0 AA:BB:CC:DD:EE:FF -').kind,'ignored');
+  assert.equal(m.feed('UI ROW 2 10 1 7 0 -90 30 13456 0 AA:BB:CC:DD:EE:FF -').kind,'ignored');
   assert.equal(m.feed('UI END 2 11').kind,'error');
   assert.equal(m.snapshot().rows.length,0);
   assert.equal(m.feed('UI LIST 2 11 255 0 1 1').kind,'list-start');
