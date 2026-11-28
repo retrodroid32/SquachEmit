@@ -58,13 +58,14 @@ test('stale COUNTS and LIST sequence numbers never replace current state',()=>{
 });
 test('Windows local router serves decoder before controller, keeping pixel mode primary',()=>{
   const main=read('desktop/main.cjs');
-  assert.match(main,/name==='\\/desktop\\/native-watch-v2\\.js'/);
-  assert.ok(main.indexOf('native-watch-v2.js\\\" defer')>=0);
-  assert.match(ctrl,/SQEWatchNativeV2/);
-  assert.match(ctrl,/PARTIAL v2 TELEMETRY/);
-  assert.match(ctrl,/UI HELLO/);
-  assert.match(ctrl,/MIRROR FRAME/);
-  assert.match(ctrl,/receiverUi\\.decoder\\.reset\\(\\)/);
+  assert.ok(main.includes("name==='/desktop/native-watch-v2.js'"));
+  assert.ok(main.includes('native-watch-v2.js" defer'));
+  assert.ok(main.indexOf('native-watch-v2.js" defer')<main.indexOf('controller.js" defer'));
+  assert.ok(ctrl.includes('SQEWatchNativeV2'));
+  assert.ok(ctrl.includes('PARTIAL v2 TELEMETRY'));
+  assert.ok(ctrl.includes('UI HELLO'));
+  assert.ok(ctrl.includes('MIRROR FRAME'));
+  assert.ok(ctrl.includes('receiverUi.decoder.reset()'));
 });
 test('v2 decoder and Windows controller are syntactically valid',()=>{
   const vm=require('node:vm');
