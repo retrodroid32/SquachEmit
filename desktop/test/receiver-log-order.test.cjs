@@ -92,10 +92,12 @@ test('LOG writer queue timeout cancels an unsent poll without accepting stale CS
   const h=setup();
   const pending=h.context.requestWatchSnapshot();
   assert.equal(h.receiver.parser.waiting(),false);
+  h.receiver.pollTimer=44; // imitate active 1.5s automatic polling
   const [id,watchdog]=[...h.timers].find(([,task])=>task.ms===3800);
   assert.ok(watchdog,'USB writer must have an independent bounded queue watchdog');
   h.timers.delete(id);watchdog.callback();
   assert.equal(h.receiver.pending,null,'timed-out LOG reservation must be cleared');
+  assert.equal(h.receiver.pollTimer,null,'timed-out queue must pause automatic polling');
   assert.equal(h.receiver.parser.waiting(),false);
   // Must resolve BEFORE releasing the blocked writer; otherwise the queue
   // watchdog cannot recover the application from a permanently stalled USB port.
