@@ -11,6 +11,7 @@ test('Windows rail renders authentic USB frame and translates canvas pointer to 
   const elements=new Map(),windowEvents=new Map(),timers=new Map();
   const commands=[];
   let failReceiverMirrorOff=false;
+  let holdReceiverMirrorOff=false,releaseReceiverMirrorOff=null;
   let nextTimer=1;
   function element(id){
     if(elements.has(id))return elements.get(id);
@@ -50,8 +51,11 @@ test('Windows rail renders authentic USB frame and translates canvas pointer to 
     emitterBaud:2000000,batchActive:false};
   const api={
     getState:()=>state,
-    send:(role,cmd)=>{commands.push([role,cmd]);return Promise.resolve(
-      !(failReceiverMirrorOff&&role==='receiver'&&cmd==='MIRROR OFF'));},
+    send:(role,cmd)=>{commands.push([role,cmd]);
+      if(role==='receiver'&&cmd==='MIRROR OFF'&&holdReceiverMirrorOff)
+        return new Promise(resolve=>{releaseReceiverMirrorOff=resolve;});
+      return Promise.resolve(!(failReceiverMirrorOff&&role==='receiver'&&cmd==='MIRROR OFF'));
+    },
     connect:()=>Promise.resolve(),disconnect:()=>Promise.resolve(),
     setEmitterBaud:()=>true,runSelected:()=>Promise.resolve(),exportCsv:()=>{}
   };
@@ -131,6 +135,28 @@ test('Windows rail renders authentic USB frame and translates canvas pointer to 
   assert.ok(commands.some(([r,c])=>r==='receiver'&&c==='MIRROR OFF'));
   assert.equal(canvas.hidden,true,'stopped mirror cannot present stale pixels as live');
 
+  // A slow physical MIRROR OFF must keep both modes locked until its
+  // asynchronous write finishes. A second click cannot race through.
+  click('mirror-on','receiver');
+  await drain();
+  receive('MIRROR READY RGB332 320x240');
+  await drain();
+  holdReceiverMirrorOff=true;
+  click('mirror-off','receiver');
+  await drain();
+  assert.equal(typeof releaseReceiverMirrorOff,'function');
+  const lockHello=commands.filter(([r,c])=>r==='receiver'&&c==='UI HELLO').length;
+  const lockMirror=commands.filter(([r,c])=>r==='receiver'&&c==='MIRROR ON').length;
+  click('receiver-ui-on','receiver');
+  click('mirror-on','receiver');
+  await drain();
+  assert.equal(commands.filter(([r,c])=>r==='receiver'&&c==='UI HELLO').length,lockHello,
+    'native UI must not start while MIRROR OFF is in flight');
+  assert.equal(commands.filter(([r,c])=>r==='receiver'&&c==='MIRROR ON').length,lockMirror,
+    'pixel mirror must not restart while MIRROR OFF is in flight');
+  releaseReceiverMirrorOff(true);
+  releaseReceiverMirrorOff=null;holdReceiverMirrorOff=false;
+  await drain();
   // Do not enable a competing UI serial stream if the receiver fails
   // to stop an active physical LCD pixel capture.
   click('mirror-on','receiver');
