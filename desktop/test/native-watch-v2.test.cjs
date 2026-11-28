@@ -46,6 +46,15 @@ test('privacy change revokes incomplete LIST and leaves no stale rows',()=>{
   assert.deepEqual(m.snapshot().rows,[]);
 });
 
+test('updated v2 state revokes previous-sequence counts, even when screen is unchanged',()=>{
+  const m=v2.create();m.feed(state());
+  const entries=v2.groups.slice(0,11).map(([id])=>id+':1:4');
+  assert.equal(m.feed('UI COUNTS 2 11 '+entries.join(' ')).kind,'counts');
+  assert.equal(m.snapshot().counts.length,11);
+  m.feed('UI STATE 2 12 1 320 240 1 5000 0 1');
+  assert.equal(m.snapshot().counts,null);
+  assert.equal(m.feed('UI COUNTS 2 11 '+entries.join(' ')).kind,'ignored');
+});
 test('stale COUNTS and LIST sequence numbers never replace current state',()=>{
   const m=v2.create();m.feed(state());
   const groups=v2.groups.slice(0,11).map(([id])=>id+':1:4');
