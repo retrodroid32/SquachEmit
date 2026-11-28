@@ -40,8 +40,8 @@ function resolveResource(urlPath,roots){
     return {file:app.isPackaged ?
       path.join(roots.workbench,'cases.json'):
       path.resolve(__dirname,'..','tests','cases.json')};
-  if(/^\/workbench\/(?:app|core)\.js$/.test(name) ||
-     name==='/workbench/style.css')
+  if(/^\/workbench\/(?:app|core|runner-v2)\.js$/.test(name) ||
+     name==='/workbench/style.css' || name==='/workbench/fork_expectations.json')
     return {file:path.join(roots.workbench,path.basename(name))};
   if(name==='/desktop/controller.js' || name==='/desktop/controller.css' ||
       name==='/desktop/mirror.js' || name==='/desktop/native-emitter.js' ||
