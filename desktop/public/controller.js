@@ -23,7 +23,7 @@
   const local={model:null,catalog:native.prepare([]),receivedAt:0};
   const watchV2=window.SQEWatchNativeV2;
   const receiverUi={enabled:false,ready:false,lastAt:0,screen:null,version:0,
-    decoder:watchV2?watchV2.create():null};
+    decoder:watchV2?watchV2.create():null,lastQueryAt:0,lastQueryKind:-1};
   const watchScreenNames=['BOOT','MAIN','ALERT','LOG','SETTINGS','DIARY','OUTFIT','SCAN','WATCH ALERT','DIAGNOSTICS','HUNT','COLOR CHECK','DETECTION FILTER','OUTFIT UNLOCK','POLICIES','POWER SAVER','PHONE','MESH MENU','MESH WARNING','MESH PHRASE','MESH COMPOSE','BEACON WARNING','SECURITY','LOCKED','PIN ENTRY','SQUAD','UPDATE','WIFI PASSWORD','STATUS LIGHT','NUDGE','SQUAD UPDATE','INVITE','DESK','WIFI NETWORKS','WIFI ADD','SYSTEM PROPERTIES','BINGO','DEX','ALERT RULES','WATCH LIST','HUNT LIST','SD FILES'];
   const mirrors={};
   for(const role of ['receiver','emitter']){
@@ -208,6 +208,7 @@
       const ok=await api.send('receiver','UI OFF');
       receiverUi.enabled=false;receiverUi.ready=false;receiverUi.version=0;
       if(receiverUi.decoder)receiverUi.decoder.reset();
+      receiverUi.lastQueryAt=0;receiverUi.lastQueryKind=-1;
       get('dc-receiver-ui').textContent=ok?'State telemetry stopped. Use Start live view for pixel capture.':'Native UI stop could not be confirmed.';
     }
     const state=api.getState();
@@ -371,6 +372,7 @@
     if(!yes&&role==='receiver'&&receiverUi.enabled){
       receiverUi.enabled=false;receiverUi.ready=false;receiverUi.version=0;
       if(receiverUi.decoder)receiverUi.decoder.reset();
+      receiverUi.lastQueryAt=0;receiverUi.lastQueryKind=-1;
       get('dc-receiver-ui').textContent='Disconnected; native telemetry cleared.';
     }
     if(!yes&&mirrors[role].active){
@@ -508,6 +510,7 @@
       if(!ok){info(role,'Native UI probe could not be sent; verify firmware and baud.');return;}
       receiverUi.enabled=true;receiverUi.ready=false;receiverUi.lastAt=0;receiverUi.version=0;
       if(receiverUi.decoder)receiverUi.decoder.reset();
+      receiverUi.lastQueryAt=0;receiverUi.lastQueryKind=-1;
       get('dc-receiver-ui').textContent='Waiting for UI READY from SquachWatch LAB firmware…';
       info(role,'Native protocol probe sent. Pixel mirror remains available separately.');
       return;
@@ -516,6 +519,7 @@
       const ok=await api.send('receiver','UI OFF');
       receiverUi.enabled=false;receiverUi.ready=false;receiverUi.version=0;
       if(receiverUi.decoder)receiverUi.decoder.reset();
+      receiverUi.lastQueryAt=0;receiverUi.lastQueryKind=-1;
       get('dc-receiver-ui').textContent=ok?'Native UI telemetry stopped. Start live view for LCD pixels.':'UI OFF unavailable or receiver offline.';
       return;
     }
@@ -748,9 +752,18 @@
         const snap=receiverUi.decoder.snapshot(),state=snap.state;
         if(!state)return;
         receiverUi.screen=state.screen;receiverUi.lastAt=Date.now();
+        if(result.kind==='state'&&(state.kind===1||state.kind===2)){
+          const now=Date.now();
+          if(state.kind!==receiverUi.lastQueryKind||now-receiverUi.lastQueryAt>=1500){
+            receiverUi.lastQueryKind=state.kind;receiverUi.lastQueryAt=now;
+            void api.send('receiver',state.kind===1?'UI COUNTS':'UI LIST 0 6');
+          }
+        }
         const summary=state.kind===1&&snap.counts?
           snap.counts.map(c=>c.label+': '+c.fresh+'/'+c.total).join(' · '):
-          state.kind===2?'Verified RAM rows: '+snap.rows.length:
+          state.kind===2?'Verified RAM rows: '+snap.rows.length+
+            (state.privacy?' · privacy enabled':
+              snap.rows.slice(0,4).map(r=>' · '+r.mac+' '+r.rssi+'dBm').join('')):
           'No structured content for this screen';
         get('dc-receiver-ui').textContent='PARTIAL v2 TELEMETRY · '+
           (watchScreenNames[state.screen]||'SCREEN '+state.screen)+
