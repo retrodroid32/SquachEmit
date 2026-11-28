@@ -46,24 +46,25 @@ test('privacy change revokes incomplete LIST and leaves no stale rows',()=>{
   assert.deepEqual(m.snapshot().rows,[]);
 });
 
-test('updated v2 state revokes previous-sequence counts, even when screen is unchanged',()=>{
+test('updated v2 state revokes displayed counts, with independent COUNTS IDs',()=>{
   const m=v2.create();m.feed(state());
   const entries=v2.groups.slice(0,11).map(([id])=>id+':1:4');
   assert.equal(m.feed('UI COUNTS 2 11 '+entries.join(' ')).kind,'counts');
   assert.equal(m.snapshot().counts.length,11);
   m.feed('UI STATE 2 12 1 320 240 1 5000 0 1');
   assert.equal(m.snapshot().counts,null);
-  assert.equal(m.feed('UI COUNTS 2 11 '+entries.join(' ')).kind,'ignored');
+  assert.equal(m.feed('UI COUNTS 2 13 '+entries.join(' ')).kind,'counts',
+    'COUNT request identifiers need not equal STATE sequence');
 });
-test('stale COUNTS and LIST sequence numbers never replace current state',()=>{
-  const m=v2.create();m.feed(state());
-  const groups=v2.groups.slice(0,11).map(([id])=>id+':1:4');
-  assert.equal(m.feed('UI COUNTS 2 10 '+groups.join(' ')).kind,'ignored');
-  assert.equal(m.snapshot().counts,null);
-  assert.equal(m.feed('UI COUNTS 2 11 '+groups.join(' ')).kind,'counts');
-  m.feed(state(3,2));
-  assert.equal(m.feed('UI LIST 2 10 255 0 1 1').kind,'ignored');
-  assert.equal(m.feed('UI LIST 2 11 255 0 1 1').kind,'list-start');
+test('LIST request sequence is independent from state but ROW and END must match',()=>{
+  const m=v2.create();m.feed(state(3,2));
+  assert.equal(m.feed('UI LIST 2 7 255 0 1 1').kind,'list-start');
+  assert.equal(m.feed('UI ROW 2 8 0 7 1 -63 1 12345 0 AA:BB:CC:XX:XX:XX -').kind,'ignored');
+  assert.equal(m.feed('UI END 2 8').kind,'error');
+  assert.equal(m.snapshot().rows.length,0);
+  assert.equal(m.feed('UI LIST 2 9 255 0 1 1').kind,'list-start');
+  assert.equal(m.feed('UI ROW 2 9 0 7 1 -63 1 12345 0 AA:BB:CC:XX:XX:XX -').kind,'row');
+  assert.equal(m.feed('UI END 2 9').kind,'list');
 });
 test('Windows local router serves decoder before controller, keeping pixel mode primary',()=>{
   const main=read('desktop/main.cjs');
