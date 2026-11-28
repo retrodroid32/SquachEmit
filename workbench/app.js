@@ -449,7 +449,10 @@
     pending.queueTimeout=setTimeout(function(){
       if(d.pending===pending){
         d.pending=null;d.parser.cancel();
-        autoStatus('LOG USB write queue timed out. Receiver evidence remains unavailable.');
+        // Prevent a permanently blocked USB writer from accumulating another
+        // abandoned LOG task every polling interval.
+        if(d.pollTimer!==null){clearInterval(d.pollTimer);d.pollTimer=null;}
+        autoStatus('LOG USB write queue timed out. Polling paused; reconnect receiver USB before scoring.');
         pending.resolve(null);
       }
     },3800);
