@@ -65,7 +65,7 @@
       if(/^UI STATUS 2 /.test(line))return {kind:'status',text:line};
       const st=state(line);
       if(st){
-        if(stateNow&&(st.screen!==stateNow.screen||st.width!==stateNow.width||
+        if(stateNow&&(st.seq!==stateNow.seq||st.screen!==stateNow.screen||st.width!==stateNow.width||
            st.height!==stateNow.height||st.rotation!==stateNow.rotation||
            st.privacy!==stateNow.privacy||st.kind!==stateNow.kind)){
           countsNow=null;rows=[];list=null;
