@@ -321,10 +321,11 @@ assert.ok(app.includes('batch.current.noBaseline=true'),
   'every unverified batch case must contribute to unverified count');
 assert.ok(!app.includes('LOG unavailable after automatic mirror pause. Check receiver USB'),
   'old generic blocking message must be removed');
-assert.ok(app.includes("var sent=await sendReceiver('LOG',function(){") &&
+assert.ok(app.includes("void sendReceiver('LOG',function(){") &&
   app.includes("if(!d.parser.start(requestedAt))return false;") &&
-  app.includes("if(d.pending!==pending||d.port!==port||d.session!==session||"),
-  'LOG parser must start within the serialized write with receiver session and view guards');
+  app.includes("if(d.pending!==pending||d.port!==port||d.session!==session||") &&
+  app.includes("return pending.promise;"),
+  'LOG parser must start at the queued write, and the caller must receive its bounded pending promise');
 assert.ok(!app.includes('RUN not sent.'),'receiver LOG timeout must not suppress a user RUN');
 assert.ok(app.includes("if(!baseline){\n          autoStatus("),
   'missing receiver baseline should downgrade automatic scoring, not prevent RUN');
