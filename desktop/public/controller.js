@@ -31,7 +31,7 @@
     mirrors[role]={active:false,waiting:false,lastFrame:false,lastFrameSequence:0,failures:0,
       assembler:new codec.MirrorAssembler(),timeout:null,next:null,handshake:null,animation:null,ready:false,
       frameStartedAt:0,lastRowAt:0,progressRows:0,session:0,sequenceAck:false,
-      stopUnconfirmed:false,
+      stopUnconfirmed:false,stopPending:false,
       touchDown:false,touchAt:0,touchTimer:null,pendingUp:null,lastPoint:{x:0,y:0},
       lastMove:0};
   }
@@ -138,25 +138,40 @@
     s.touchTimer=null;s.pendingUp=null;s.touchDown=false;
   }
   async function stopMirror(role,send){
-    const s=mirrors[role],was=s.active;
-    const connected=isConnected(role,api.getState());
-    // Deliver an explicit UP before switching off or disconnecting. A lost
-    // pointer capture must not leave the physical device pressed.
-    if(send&&was&&connected&&(s.touchDown||s.pendingUp!==null))
-      await api.send(role,(role==='emitter'?'UI TOUCH ':'MIRROR TOUCH ')+s.lastPoint.x+' '+s.lastPoint.y+' UP');
-    resetRole(role);
-    if(send&&was&&connected){
-      const ok=await api.send(role,role==='emitter'?'UI OFF':'MIRROR OFF');
-      // A failed MIRROR OFF leaves the physical receiver's streaming mode
-      // unknown. Keep the host quarantined until an actual USB disconnect.
-      // Resetting the local frame state alone cannot prove device teardown.
-      s.stopUnconfirmed=!ok;
-      mirrorNote(role,ok?'USB mirror stopped. LCD view disconnected.':
-        'USB mirror stop was not acknowledged; reconnect USB before switching views.');
-      return !!ok;
+    const s=mirrors[role];
+    // A second UI start/stop must never bypass a MIRROR OFF still queued on
+    // the USB serial writer. Treat the entire async teardown as exclusive.
+    if(role==='receiver'&&s.stopPending)return false;
+    const was=s.active,connected=isConnected(role,api.getState());
+    const stopping=role==='receiver'&&send&&was&&connected;
+    if(stopping)s.stopPending=true;
+    try{
+      // Deliver an explicit UP before switching off or disconnecting. A lost
+      // pointer capture must not leave the physical device pressed.
+      if(send&&was&&connected&&(s.touchDown||s.pendingUp!==null))
+        await api.send(role,(role==='emitter'?'UI TOUCH ':'MIRROR TOUCH ')+s.lastPoint.x+' '+s.lastPoint.y+' UP');
+      resetRole(role);
+      if(send&&was&&connected){
+        let ok=false;
+        try{ok=!!(await api.send(role,role==='emitter'?'UI OFF':'MIRROR OFF'));}
+        catch(_){ok=false;}
+        // A failed MIRROR OFF leaves the receiver stream state unknown.
+        // Keep it quarantined until a genuine USB disconnect.
+        if(role==='receiver')s.stopUnconfirmed=!ok;
+        mirrorNote(role,ok?'USB mirror stopped. LCD view disconnected.':
+          'USB mirror stop was not acknowledged; reconnect USB before switching views.');
+        return ok;
+      }
+      mirrorNote(role,'USB mirror offline. Connect to show real LCD pixels.');
+      return !was||!connected;
+    }catch(_){
+      if(stopping)s.stopUnconfirmed=true;
+      resetRole(role);
+      mirrorNote(role,'USB mirror stop failed; reconnect USB before switching views.');
+      return false;
+    }finally{
+      if(stopping)s.stopPending=false;
     }
-    mirrorNote(role,'USB mirror offline. Connect to show real LCD pixels.');
-    return !was||!connected;
   }
   function drawRealFrame(role,frame){
     const canvas=get('dc-canvas-'+role);
@@ -224,6 +239,10 @@
     s.timeout=setTimeout(watchdog,5000);
   }
   async function startMirror(role){
+    if(role==='receiver'&&mirrors.receiver.stopPending){
+      info(role,'Receiver MIRROR OFF is still pending; do not switch USB modes yet.');
+      return;
+    }
     if(role==='receiver'&&mirrors.receiver.stopUnconfirmed){
       info(role,'MIRROR OFF was not confirmed. Reconnect SquachWatch USB before starting another view.');
       return;
@@ -527,6 +546,10 @@
       const state=api.getState();
       if(!state.receiverConnected||state.testActive){
         info(role,'Connect SquachWatch USB and stop active detection testing first.');return;
+      }
+      if(mirrors.receiver.stopPending){
+        info(role,'Receiver MIRROR OFF is still pending; do not start native UI yet.');
+        return;
       }
       if(mirrors.receiver.stopUnconfirmed){
         info(role,'MIRROR OFF was not confirmed. Reconnect SquachWatch USB before enabling native UI.');
