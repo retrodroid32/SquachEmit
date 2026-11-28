@@ -403,7 +403,8 @@
     d.parser.cancel();
     if(d.pending){
       var pending=d.pending;d.pending=null;
-      clearTimeout(pending.timeout);
+      if(pending.timeout!==null)clearTimeout(pending.timeout);
+      if(pending.queueTimeout!==null)clearTimeout(pending.queueTimeout);
       pending.resolve(null);
     }
     d.lastSnapshot=null;
@@ -440,13 +441,25 @@
     // Reserve this poll now, but leave the parser idle until the LOG command
     // is about to enter the serial writer. Any old rows in the queue are not
     // evidence from this request.
-    var pending={promise:null,resolve:null,timeout:null};
+    var pending={promise:null,resolve:null,timeout:null,queueTimeout:null};
     pending.promise=new Promise(function(resolve){pending.resolve=resolve;});
     d.pending=pending;
+    // A blocked USB writer must not leave LOG preflight pending forever.
+    // A cancelled poll will not transmit when the queue eventually advances.
+    pending.queueTimeout=setTimeout(function(){
+      if(d.pending===pending){
+        d.pending=null;d.parser.cancel();
+        autoStatus('LOG USB write queue timed out. Receiver evidence remains unavailable.');
+        pending.resolve(null);
+      }
+    },3800);
     try{
       var sent=await sendReceiver('LOG',function(){
         if(d.pending!==pending||d.port!==port||d.session!==session||
            receiverMirror||receiverNative)return false;
+        if(pending.queueTimeout!==null){
+          clearTimeout(pending.queueTimeout);pending.queueTimeout=null;
+        }
         var requestedAt=Date.now();
         if(!d.parser.start(requestedAt))return false;
         pending.timeout=setTimeout(function(){
@@ -472,6 +485,7 @@
       if(d.pending===pending){
         d.pending=null;d.parser.cancel();
         if(pending.timeout!==null)clearTimeout(pending.timeout);
+        if(pending.queueTimeout!==null)clearTimeout(pending.queueTimeout);
         pending.resolve(null);
       }
       autoStatus('Cannot request LOG from SquachWatch: '+e.message);
