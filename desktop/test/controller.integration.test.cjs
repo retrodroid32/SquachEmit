@@ -145,6 +145,19 @@ test('Windows rail renders authentic USB frame and translates canvas pointer to 
     'failed MIRROR OFF must block native UI negotiation');
   assert.match(elements.get('dc-feedback-receiver').textContent,/MIRROR OFF write failed/);
   failReceiverMirrorOff=false;
+  const mirrorOnBefore=commands.filter(([r,c])=>r==='receiver'&&c==='MIRROR ON').length;
+  click('mirror-on','receiver');
+  click('receiver-ui-on','receiver');
+  await drain();
+  assert.equal(commands.filter(([r,c])=>r==='receiver'&&c==='MIRROR ON').length,mirrorOnBefore,
+    'failed MIRROR OFF must quarantine pixel restart on the same connection');
+  assert.equal(commands.filter(([r,c])=>r==='receiver'&&c==='UI HELLO').length,helloBefore,
+    'failed MIRROR OFF must quarantine native UI even after USB writes recover');
+  assert.match(elements.get('dc-feedback-receiver').textContent,/Reconnect SquachWatch USB/);
+  state.receiverConnected=false;
+  windowEvents.get('sqe:state')();
+  state.receiverConnected=true;
+  windowEvents.get('sqe:state')();
   // The new native-v2 probe exposes only source-verified counters; it must
   // never synthesize LCD pixels or retain sensitive rows across a screen change.
   click('receiver-ui-on','receiver');

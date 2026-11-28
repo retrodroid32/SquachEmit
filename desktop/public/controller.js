@@ -31,6 +31,7 @@
     mirrors[role]={active:false,waiting:false,lastFrame:false,lastFrameSequence:0,failures:0,
       assembler:new codec.MirrorAssembler(),timeout:null,next:null,handshake:null,animation:null,ready:false,
       frameStartedAt:0,lastRowAt:0,progressRows:0,session:0,sequenceAck:false,
+      stopUnconfirmed:false,
       touchDown:false,touchAt:0,touchTimer:null,pendingUp:null,lastPoint:{x:0,y:0},
       lastMove:0};
   }
@@ -146,6 +147,10 @@
     resetRole(role);
     if(send&&was&&connected){
       const ok=await api.send(role,role==='emitter'?'UI OFF':'MIRROR OFF');
+      // A failed MIRROR OFF leaves the physical receiver's streaming mode
+      // unknown. Keep the host quarantined until an actual USB disconnect.
+      // Resetting the local frame state alone cannot prove device teardown.
+      s.stopUnconfirmed=!ok;
       mirrorNote(role,ok?'USB mirror stopped. LCD view disconnected.':
         'USB mirror stop was not acknowledged; reconnect USB before switching views.');
       return !!ok;
@@ -219,6 +224,10 @@
     s.timeout=setTimeout(watchdog,5000);
   }
   async function startMirror(role){
+    if(role==='receiver'&&mirrors.receiver.stopUnconfirmed){
+      info(role,'MIRROR OFF was not confirmed. Reconnect SquachWatch USB before starting another view.');
+      return;
+    }
     if(role==='receiver'&&receiverUi.enabled){
       const ok=await api.send('receiver','UI OFF');
       if(!ok){
@@ -390,9 +399,10 @@
       resetReceiverUiSession();
       get('dc-receiver-ui').textContent='Disconnected; native telemetry cleared.';
     }
-    if(!yes&&mirrors[role].active){
+    if(!yes&&(mirrors[role].active||mirrors[role].stopUnconfirmed)){
       resetRole(role);
-      mirrorNote(role,'USB disconnected — no live LCD image.');
+      mirrors[role].stopUnconfirmed=false;
+      mirrorNote(role,'USB disconnected — stale LCD state cleared.');
     }
     // Normal 115200 baud carries UI states; no forced 2Mbps handoff.
   }
@@ -517,6 +527,10 @@
       const state=api.getState();
       if(!state.receiverConnected||state.testActive){
         info(role,'Connect SquachWatch USB and stop active detection testing first.');return;
+      }
+      if(mirrors.receiver.stopUnconfirmed){
+        info(role,'MIRROR OFF was not confirmed. Reconnect SquachWatch USB before enabling native UI.');
+        return;
       }
       if(receiverUi.enabled){
         info(role,'Receiver native UI is already starting or active.');return;
