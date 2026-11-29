@@ -37,7 +37,7 @@
   var transmitting=false;
   var batch={active:false,queue:[],index:0,completed:0,current:null,
     duration:8,gap:5,timer:null,endTimer:null,failures:0,unverified:0,
-    receiverLogUnavailable:false,
+    receiverLogUnavailable:false,evidenceRetryIndex:-1,
     paused:false,pauseRequested:false,
     message:'Ready to start'};
   var emitterWrites=Promise.resolve();
@@ -635,7 +635,8 @@
     }
     last.finished=true;
     if(batch.endTimer!==null){clearTimeout(batch.endTimer);batch.endTimer=null;}
-    if(last.noBaseline)batch.unverified++;
+    if(!last.verifiedReceiver)batch.unverified++;
+    batch.evidenceRetryIndex=-1;
     batch.completed++;batch.index++;batch.current=null;
     saveBatchCheckpoint();
     // Missing BEGIN/END is not evidence that RF was never on. Request an
@@ -679,11 +680,49 @@
       updateBatchUi();return;
     }
     if(event.event!=='END'&&event.event!=='ERROR')return;
-    if(current.finished||(current.begun&&current.seq!==event.seq)||
+    if(current.finished||current.settling||(current.begun&&current.seq!==event.seq)||
        (!current.begun&&event.event!=='ERROR'))return;
-    advanceBatch(event.event==='END'&&event.status==='ok'?
-      'Transmitter END ok':'Transmitter '+event.event+' '+(event.status||'unknown'),
-      !(event.event==='END'&&event.status==='ok'),false);
+    if(event.event!=='END'||event.status!=='ok'){
+      advanceBatch('Transmitter '+event.event+' '+(event.status||'unknown'),true,false);return;
+    }
+    current.settling=true;
+    if(batch.endTimer!==null){clearTimeout(batch.endTimer);batch.endTimer=null;}
+    const trial=trials.slice().reverse().find(t=>t._epoch===epoch&&
+      t.id===event.id&&t.seq===event.seq&&t.emission==='ok');
+    function finishEvidence(){
+      if(!batch.active||batch.current!==current)return;
+      current.verifiedReceiver=!!(trial&&core.status(trial,catalog)!=='UNTESTED'&&
+        core.status(trial,catalog)!=='EXCLUDED');
+      // Retry only incomplete LOG transport, not a healthy silent receiver.
+      // Silence never proves NONE. Preserve the original trial in the ledger.
+      const missingTransport=!!(trial&&(!trial._baseline||!trial._logSnapshots));
+      if(!batch.receiverLogUnavailable&&!current.verifiedReceiver&&missingTransport&&
+         batch.evidenceRetryIndex!==batch.index&&!batch.pauseRequested&&
+         devices.emitter.port&&devices.receiver.port&&ui.authorization.checked){
+        batch.evidenceRetryIndex=batch.index;
+        batch.current=null;devices.receiver.preRun=null;
+        batch.message='Incomplete receiver LOG for '+current.id+
+          '; retrying once after cooldown. Original trial retained.';
+        updateButtons();
+        batch.timer=setTimeout(function(){
+          batch.timer=null;
+          if(batch.active&&!batch.paused)startBatchStep();
+        },Math.max(batch.gap,3)*1000);
+        return;
+      }
+      advanceBatch('Transmitter END ok'+(current.verifiedReceiver?
+        '; receiver verified':'; receiver UNTESTED'),false,false);
+    }
+    if(batch.receiverLogUnavailable||(trial&&trial._autoHit)){
+      finishEvidence();return;
+    }
+    batch.message='Transmitter END ok; collecting final receiver LOG evidence…';
+    updateBatchUi();
+    // Keep the current case open through the existing five-second evidence
+    // window. Do not start another case while an old response can arrive.
+    batch.endTimer=setTimeout(function(){
+      batch.endTimer=null;finishEvidence();
+    },5000);
   }
   async function startBatch(){
     if(preparingBatch||batch.active||startingRun||awaitingBegin||transmitting||
@@ -778,7 +817,7 @@
       if(!window.confirm('Run '+queue.length+' signals sequentially while attended?'+
         ' STOP cancels the remaining tests. Export the CSV to save results.'))return;
       clearBatchTimers();
-      batch.queue=queue;batch.index=0;batch.completed=0;batch.failures=0;batch.unverified=0;
+      batch.queue=queue;batch.index=0;batch.completed=0;batch.failures=0;batch.unverified=0;batch.evidenceRetryIndex=-1;
       batch.duration=duration;batch.gap=gap;batch.active=true;batch.current=null;
       batch.paused=false;batch.pauseRequested=false;saveBatchCheckpoint();
       if(batch.receiverLogUnavailable){
@@ -1130,13 +1169,13 @@
           baseline=receiver.lastSnapshot;
           runProgress('Using fresh SquachWatch baseline; sending RUN…');
         }else{
-          runProgress('Refreshing SquachWatch LOG baseline (1.2s manual / 4.2s batch)…');
+          runProgress('Refreshing SquachWatch LOG baseline (1.2s manual / 7.8s batch)…');
           var timer;
           try{
             baseline=await Promise.race([
               requestWatchSnapshot(),
               new Promise(function(resolve){
-                timer=setTimeout(function(){resolve(null);},fromBatch?4200:1200);
+                timer=setTimeout(function(){resolve(null);},fromBatch?7800:1200);
               })
             ]);
           }finally{if(timer)clearTimeout(timer);}
@@ -1417,7 +1456,7 @@
     const cp=readBatchCheckpoint();if(!cp)return;
     if(!window.confirm('Resume '+(cp.ids.length-cp.index)+' cases? Previous receiver observations are not restored. Confirm authorized attended testing.'))return;
     batch.queue=cp.ids.map(id=>catalog[id]);batch.index=cp.index;batch.completed=cp.completed;
-    batch.duration=cp.duration;batch.gap=cp.gap;batch.failures=cp.failures;batch.unverified=cp.unverified;
+    batch.duration=cp.duration;batch.gap=cp.gap;batch.failures=cp.failures;batch.unverified=cp.unverified;batch.evidenceRetryIndex=-1;
     batch.receiverLogUnavailable=!devices.receiver.lastSnapshot;
     if(batch.receiverLogUnavailable && !window.confirm('Receiver LOG is unavailable. ' +
       'Resume this checkpoint as TRANSMITTER-ONLY / UNVERIFIED?'))return;
