@@ -12,7 +12,8 @@
   var ids=['securityNotice','scoredCount','pendingCount','recall','precision','latency',
     'runId','receiverBoard','receiverLibrary','receiverSha','emitterSha','applyShas','shaNotice',
     'emitState','emitConnect',
-    'emitDisconnect','caseSelect','caseDetails','duration','authorization','runCase',
+    'emitDisconnect','caseSearch','caseSearchClear','caseSearchStatus',
+    'caseSelect','caseDetails','duration','authorization','runCase',
     'stopCase','runFeedback','emitLog','recvState','recvConnect','recvDisconnect','receiverBaud',
     'recvLog','copyReceiver','autoLogState','autoDetectionFeed','pollNow',
     'trialSelect','trialDetails','emissionStatus','listenWindow',
@@ -36,13 +37,15 @@
   var transmitting=false;
   var batch={active:false,queue:[],index:0,completed:0,current:null,
     duration:8,gap:5,timer:null,endTimer:null,failures:0,unverified:0,
-    receiverLogUnavailable:false,
+    receiverLogUnavailable:false,evidenceRetryIndex:-1,
     paused:false,pauseRequested:false,
     message:'Ready to start'};
   var emitterWrites=Promise.resolve();
   var receiverWrites=Promise.resolve();
   var receiverMirror=false;
+  var receiverNative=false; // Native v1/v2 UI telemetry excludes independent LOG polling.
   var preparingBatch=false;
+  var emitterCatalogIds=null,emitterCatalogProbe=null,emitterBuildSha=null;
   var desktopMode=(new URLSearchParams(window.location.search)).get('desktop')==='1';
   function desktopEvent(type,detail){
     if(desktopMode)window.dispatchEvent(new CustomEvent('sqe:'+type,{detail:detail}));
@@ -68,6 +71,25 @@
   function option(value,label){var o=document.createElement('option');o.value=value;o.textContent=label;return o;}
   function formatPct(x){return x===null?'—':(x*100).toFixed(1)+'%';}
   function validSha(str){return /^[a-f0-9]{7,40}$/i.test(String(str||'').trim());}
+  // The full 369-case source stays untouched for catalog hashing, RF and batch
+  // operations. Only the visible manual selector is sorted/searched.
+  function renderCaseOptions(preferred){
+    var previous=preferred===undefined?ui.caseSelect.value:preferred;
+    var query=ui.caseSearch.value.trim();
+    var matches=core.searchCases(cases,query);
+    ui.caseSelect.replaceChildren(option('',matches.length?
+      'Choose a test case…':'No matching scenarios'));
+    matches.forEach(function(c){
+      ui.caseSelect.appendChild(option(c.id,core.signalName(c)+'  ['+c.id+']'));
+    });
+    if(matches.some(function(c){return c.id===previous;}))
+      ui.caseSelect.value=previous;
+    else if(query&&matches.length)ui.caseSelect.value=matches[0].id;
+    text('caseSearchStatus',matches.length+' of '+cases.length+
+      ' scenarios · A–Z by device name'+(query?' · filter active':''));
+    ui.caseSearchClear.disabled=batch.active||preparingBatch||!ui.caseSearch.value;
+    chooseCase();
+  }
   function chooseCase(){
     var c=catalog[ui.caseSelect.value];
     if(!c){text('caseDetails','Select a catalog case to inspect its expected classification.');}
@@ -185,7 +207,7 @@
     ui.receiverLibrary.disabled=trials.length>0 || batch.active || startingRun || transmitting || preparingBatch;
     ui.pollNow.disabled=!receiver;
     var duration=Number(ui.duration.value);
-    ui.runCase.disabled=!connected||batch.active||startingRun||awaitingBegin||transmitting||
+    ui.runCase.disabled=!connected||batch.active||preparingBatch||startingRun||awaitingBegin||transmitting||
       !catalog[ui.caseSelect.value]||!ui.authorization.checked||
       !Number.isInteger(duration)||duration<3||duration>30;
     ui.runCase.textContent=startingRun?'Preparing receiver…':
@@ -217,9 +239,10 @@
     ui.batchPause.disabled=!batch.active;
     ui.batchPause.textContent=batch.paused?'Resume automation':batch.pauseRequested?'Pause requested…':'Pause after current case';
     ui.batchRestore.disabled=batch.active||preparingBatch||!ready||!readBatchCheckpoint();
-    ['batchScope','batchDuration','batchGap','caseSelect','duration'].forEach(function(id){
+    ['batchScope','batchDuration','batchGap','caseSelect','duration','caseSearch'].forEach(function(id){
       ui[id].disabled=batch.active;
     });
+    ui.caseSearchClear.disabled=batch.active||preparingBatch||!ui.caseSearch.value;
     ui.batchProgress.max=batch.queue.length||cases.length||369;
     ui.batchProgress.value=batch.completed;
     text('batchCount',batch.completed+' / '+(batch.queue.length||cases.length||369)+
@@ -252,6 +275,11 @@
     ui.autoDetectionFeed.textContent=d.autoLog;
     ui.autoDetectionFeed.scrollTop=ui.autoDetectionFeed.scrollHeight;
   }
+  function logEvidenceSummary(t) {
+    return ' USB LOG snapshots during run: '+(t._logSnapshots||0)+
+      '; timeouts: '+(t._logTimeouts||0)+
+      '; pre-run baseline: '+(t._baseline?'present':'missing')+'.';
+  }
   function finishAutoMatch(t) {
     if(!t._autoHit || t._autoCandidate || t._manual || t.emission!=='ok')return false;
     t.observed=t._autoHit.observed;
@@ -260,12 +288,27 @@
     t.notes='AUTO SquachWatch LOG: fresh exact MAC '+t._autoHit.mac+
       ', class '+t._autoHit.observed+', RSSI '+t._autoHit.rssi+
       ' dBm, hits '+t._autoHit.hits+', receiver snapshot '+new Date(t._autoHit.finishedAt).toISOString()+
-      '. Emission END ok reported; polling cadence is not precise detection latency.';
+      '. Emission END ok reported; receiver snapshot is a host-side '+
+      'detection observation, not a synchronized first-hit timestamp. '+
+      'Host-observed response bound: '+Math.max(0,t._autoHit.finishedAt-t._startedAt)+
+      ' ms (includes BLE/Wi-Fi scan and USB LOG polling delay; NOT true RF latency).'+
+      logEvidenceSummary(t);
     return true;
   }
   function onWatchSnapshot(snapshot) {
     var d=devices.receiver;
     d.lastSnapshot=snapshot;
+    // LOG completion is evidence of transport availability, not automatic
+    // proof that a receiver's Wi-Fi/BLE scanning was healthy.
+    for(var j=trials.length-1;j>=0;j--){
+      var active=trials[j];
+      if(active._epoch===epoch && active._receiverSession===d.session &&
+         active._startedAt && snapshot.requestedAt>=active._startedAt &&
+         (!active._endedAt||snapshot.requestedAt<=active._endedAt+5000)){
+        active._logSnapshots=(active._logSnapshots||0)+1;
+        break;
+      }
+    }
     desktopEvent('snapshot',{rows:snapshot.rows.slice(0,20).map(function(r){
       return {type:r.type,mac:r.mac,rssi:r.rssi,hits:r.hits,state:r.state};
     }),rowCount:snapshot.rows.length,when:snapshot.finishedAt});
@@ -280,7 +323,7 @@
     for(var i=trials.length-1;i>=0;i--){
       var t=trials[i];
       if(t._epoch!==epoch || t._receiverSession!==d.session ||
-         !t._mac || t._autoHit || t._autoCandidate || t._manual ||
+         !t._mac || t._autoHit || t._manual ||
          t.emission==='failed')continue;
       if(t._endedAt && snapshot.requestedAt>t._endedAt+5000)continue;
       // A fresh pre-RUN baseline is mandatory for accuracy scoring, but
@@ -303,6 +346,11 @@
       }
       var verified=!!verifiedHit;
       if(verified){
+        // A provisional stale-MAC sighting is not terminal evidence. When a
+        // later LOG snapshot proves reacquisition (hit count rose relative
+        // to a valid pre-RUN baseline), upgrade this same trial to verified.
+        // Clear the provisional flag before finishAutoMatch() checks it.
+        t._autoCandidate=null;
         // Receiver evidence is reported to the *transmitter* handheld only
         // after exact-MAC fresh-baseline matching; UI labels it PC-reported.
         const classification=String(hit.observed||'UNKNOWN').toUpperCase()
@@ -318,6 +366,10 @@
           'Awaiting successful emitter END for scoring.';
         if(t.emission==='ok')finishAutoMatch(t);
       }else{
+        // Preserve the first provisional observation. Continue examining
+        // later snapshots for verified reacquisition instead of repeatedly
+        // overwriting the trial with the unchanged historical LOG row.
+        if(t._autoCandidate)continue;
         // This MAC was classified by the receiver, but without a baseline
         // it might predate RUN. Show ACTUAL without manufacturing a TP.
         t._autoCandidate=hit;
@@ -328,7 +380,8 @@
           ' dBm, state '+hit.state+'; '+(usableBaseline?
             'entry already existed in the baseline without proof of a new hit. ':
             'pre-test LOG baseline unavailable. ')+
-          'Receiver classification observed, but this run is NOT scored.';
+          'Receiver classification observed, but this run is NOT scored.'+
+          logEvidenceSummary(t);
       }
       matchedLog(new Date(hit.finishedAt).toLocaleTimeString()+
         '  '+t.id+'  ACTUAL '+hit.observed+'  MAC '+hit.mac+
@@ -380,22 +433,26 @@
     d.parser.cancel();
     if(d.pending){
       var pending=d.pending;d.pending=null;
-      clearTimeout(pending.timeout);
+      if(pending.timeout!==null)clearTimeout(pending.timeout);
+      if(pending.queueTimeout!==null)clearTimeout(pending.queueTimeout);
       pending.resolve(null);
     }
     d.lastSnapshot=null;
     d.preRun=null;
     autoStatus('Receiver LOG polling stopped. Reconnect SquachWatch to resume automatic matching.');
   }
-  function sendReceiver(command){
+  function sendReceiver(command,beforeWrite){
     // A single write queue is shared by 1.5s LOG polling and desktop controls.
-    // This prevents a user control command from colliding with a pending LOG write.
+    // A LOG parser must begin only when the command REACHES this queue, not
+    // when it is requested; otherwise an older response can be misattributed
+    // to a later RF test while a USB write is still queued.
     var d=devices.receiver,port=d.port;
     var task=receiverWrites.then(async function(){
       if(!port||d.port!==port||!port.writable)return false;
       var writer=null;
       try{
         writer=port.writable.getWriter();
+        if(beforeWrite&&!beforeWrite())return false;
         await writer.write(new TextEncoder().encode(command+'\n'));
         if(command!=='LOG')append('receiver','> '+command+'\n');
         return true;
@@ -408,30 +465,68 @@
     return task;
   }
   async function requestWatchSnapshot() {
-    var d=devices.receiver;
-    if(!d.port||!d.port.writable)return null;
+    var d=devices.receiver,port=d.port,session=d.session;
+    if(!port||!port.writable||receiverMirror||receiverNative)return null;
     if(d.pending)return d.pending.promise;
-    var requestedAt=Date.now();
-    if(!d.parser.start(requestedAt))return null;
-    var pending={promise:null,resolve:null,timeout:null};
+    // Reserve this poll now, but leave the parser idle until the LOG command
+    // is about to enter the serial writer. Any old rows in the queue are not
+    // evidence from this request.
+    var pending={promise:null,resolve:null,timeout:null,queueTimeout:null};
     pending.promise=new Promise(function(resolve){pending.resolve=resolve;});
     d.pending=pending;
-    pending.timeout=setTimeout(function(){
+    // A blocked USB writer must not leave LOG preflight pending forever.
+    // A cancelled poll will not transmit when the queue eventually advances.
+    pending.queueTimeout=setTimeout(function(){
       if(d.pending===pending){
         d.pending=null;d.parser.cancel();
-        autoStatus('LOG response timed out. Confirm SquachWatch serial baud and connection.');
+        // Prevent a permanently blocked USB writer from accumulating another
+        // abandoned LOG task every polling interval.
+        if(d.pollTimer!==null){clearInterval(d.pollTimer);d.pollTimer=null;}
+        autoStatus('LOG USB write queue timed out. Polling paused; reconnect receiver USB before scoring.');
         pending.resolve(null);
       }
     },3800);
-    try{
-      if(!(await sendReceiver('LOG')))throw new Error('USB LOG write did not complete');
-    }catch(e){
-      if(d.pending===pending){
-        d.pending=null;d.parser.cancel();clearTimeout(pending.timeout);
-        pending.resolve(null);
-      }
+    function failLogRequest(e){
+      if(d.pending!==pending)return; // already cancelled or superseded
+      d.pending=null;d.parser.cancel();
+      if(pending.timeout!==null)clearTimeout(pending.timeout);
+      if(pending.queueTimeout!==null)clearTimeout(pending.queueTimeout);
+      pending.resolve(null);
       autoStatus('Cannot request LOG from SquachWatch: '+e.message);
     }
+    // Never await the writer queue before returning the pending promise:
+    // the independent queue watchdog must resolve callers even if a previous
+    // USB writer hangs and does not release the serial port.
+    try{
+      void sendReceiver('LOG',function(){
+        if(d.pending!==pending||d.port!==port||d.session!==session||
+           receiverMirror||receiverNative)return false;
+        if(pending.queueTimeout!==null){
+          clearTimeout(pending.queueTimeout);pending.queueTimeout=null;
+        }
+        var requestedAt=Date.now();
+        if(!d.parser.start(requestedAt))return false;
+        pending.timeout=setTimeout(function(){
+          if(d.pending===pending){
+            d.pending=null;d.parser.cancel();
+            autoStatus('LOG response timed out. Confirm SquachWatch serial baud and connection.');
+            for(var n=trials.length-1;n>=0;n--){
+              var t=trials[n];
+              if(t._epoch===epoch && t._receiverSession===d.session &&
+                 t._startedAt && Date.now()>=t._startedAt &&
+                 (!t._endedAt||Date.now()<=t._endedAt+5000)){
+                t._logTimeouts=(t._logTimeouts||0)+1;
+                break;
+              }
+            }
+            pending.resolve(null);
+          }
+        },3800);
+        return true;
+      }).then(function(sent){
+        if(!sent)failLogRequest(new Error('USB LOG write did not complete'));
+      },failLogRequest);
+    }catch(e){failLogRequest(e);}
     return pending.promise;
   }
   function startWatchPolling() {
@@ -439,9 +534,9 @@
     stopWatchPolling();
     // Explicitly connected port is the only trigger. No radio commands here.
     autoStatus('Connected. Requesting the initial SquachWatch LOG baseline…');
-    if(!receiverMirror)void requestWatchSnapshot();
+    if(!receiverMirror&&!receiverNative)void requestWatchSnapshot();
     d.pollTimer=setInterval(function(){
-      if(d.port && !d.pending && !receiverMirror)void requestWatchSnapshot();
+      if(d.port && !d.pending && !receiverMirror && !receiverNative)void requestWatchSnapshot();
     },1500);
   }
 
@@ -449,20 +544,23 @@
   // When a user starts RF testing, switch to genuine LOG automatically.
   // SquachEmit's independent USB LCD remains untouched.
   async function pauseReceiverMirrorForDetection(){
-    if(!receiverMirror)return true;
+    if(!receiverMirror&&!receiverNative)return true;
+    const wasMirror=receiverMirror,wasNative=receiverNative;
     desktopEvent('mirror-paused',{role:'receiver',
-      reason:'SquachWatch LCD paused automatically for LOG detection. '+
-        'The SquachEmit LCD can stay live; restore receiver mirroring after testing.'});
-    autoStatus('Pausing SquachWatch LCD to restore exact-MAC LOG evidence...');
-    const off=await sendReceiver('MIRROR OFF');
+      reason:'SquachWatch USB display/telemetry paused for exact-MAC LOG evidence. '+
+        'The independent SquachEmit view remains available.'});
+    autoStatus('Pausing SquachWatch USB UI to restore exact-MAC LOG evidence...');
+    // UI v2 (including STATE/COUNTS/LIST) shares the receiver serial link
+    // with LOG. Never use a telemetry session as independent detection proof.
+    const off=await sendReceiver(wasNative?'UI OFF':'MIRROR OFF');
     if(!off){
-      autoStatus('Receiver mirror-off command failed: RUN still allowed, but '+
-        'automatic detection scoring requires a verified LOG baseline.');
+      autoStatus('Receiver UI stop command failed: RF may run unverified, '+
+        'but detection scoring requires a verified LOG baseline.');
       return false;
     }
-    receiverMirror=false;
+    receiverMirror=false;receiverNative=false;
     if(devices.receiver.port)startWatchPolling();
-    autoStatus('SquachWatch LCD paused; receiver LOG collection restored.');
+    autoStatus('Receiver USB UI paused; structured LOG polling restored.');
     return true;
   }
 
@@ -501,6 +599,9 @@
       return;
     }
     var c=batch.queue[batch.index];
+    // Automation can select every case irrespective of an earlier manual
+    // search filter. Clear it once before stepping through the full queue.
+    if(ui.caseSearch.value){ui.caseSearch.value='';renderCaseOptions();}
     batch.current={id:c.id,seq:null,begun:false,finished:false,noBaseline:false};
     saveBatchCheckpoint();
     ui.caseSelect.value=c.id;ui.duration.value=String(batch.duration);
@@ -534,7 +635,8 @@
     }
     last.finished=true;
     if(batch.endTimer!==null){clearTimeout(batch.endTimer);batch.endTimer=null;}
-    if(last.noBaseline)batch.unverified++;
+    if(!last.verifiedReceiver)batch.unverified++;
+    batch.evidenceRetryIndex=-1;
     batch.completed++;batch.index++;batch.current=null;
     saveBatchCheckpoint();
     // Missing BEGIN/END is not evidence that RF was never on. Request an
@@ -578,11 +680,49 @@
       updateBatchUi();return;
     }
     if(event.event!=='END'&&event.event!=='ERROR')return;
-    if(current.finished||(current.begun&&current.seq!==event.seq)||
+    if(current.finished||current.settling||(current.begun&&current.seq!==event.seq)||
        (!current.begun&&event.event!=='ERROR'))return;
-    advanceBatch(event.event==='END'&&event.status==='ok'?
-      'Transmitter END ok':'Transmitter '+event.event+' '+(event.status||'unknown'),
-      !(event.event==='END'&&event.status==='ok'),false);
+    if(event.event!=='END'||event.status!=='ok'){
+      advanceBatch('Transmitter '+event.event+' '+(event.status||'unknown'),true,false);return;
+    }
+    current.settling=true;
+    if(batch.endTimer!==null){clearTimeout(batch.endTimer);batch.endTimer=null;}
+    const trial=trials.slice().reverse().find(t=>t._epoch===epoch&&
+      t.id===event.id&&t.seq===event.seq&&t.emission==='ok');
+    function finishEvidence(){
+      if(!batch.active||batch.current!==current)return;
+      current.verifiedReceiver=!!(trial&&core.status(trial,catalog)!=='UNTESTED'&&
+        core.status(trial,catalog)!=='EXCLUDED');
+      // Retry only incomplete LOG transport, not a healthy silent receiver.
+      // Silence never proves NONE. Preserve the original trial in the ledger.
+      const missingTransport=!!(trial&&(!trial._baseline||!trial._logSnapshots));
+      if(!batch.receiverLogUnavailable&&!current.verifiedReceiver&&missingTransport&&
+         batch.evidenceRetryIndex!==batch.index&&!batch.pauseRequested&&
+         devices.emitter.port&&devices.receiver.port&&ui.authorization.checked){
+        batch.evidenceRetryIndex=batch.index;
+        batch.current=null;devices.receiver.preRun=null;
+        batch.message='Incomplete receiver LOG for '+current.id+
+          '; retrying once after cooldown. Original trial retained.';
+        updateButtons();
+        batch.timer=setTimeout(function(){
+          batch.timer=null;
+          if(batch.active&&!batch.paused)startBatchStep();
+        },Math.max(batch.gap,3)*1000);
+        return;
+      }
+      advanceBatch('Transmitter END ok'+(current.verifiedReceiver?
+        '; receiver verified':'; receiver UNTESTED'),false,false);
+    }
+    if(batch.receiverLogUnavailable||(trial&&trial._autoHit)){
+      finishEvidence();return;
+    }
+    batch.message='Transmitter END ok; collecting final receiver LOG evidence…';
+    updateBatchUi();
+    // Keep the current case open through the existing five-second evidence
+    // window. Do not start another case while an old response can arrive.
+    batch.endTimer=setTimeout(function(){
+      batch.endTimer=null;finishEvidence();
+    },5000);
   }
   async function startBatch(){
     if(preparingBatch||batch.active||startingRun||awaitingBegin||transmitting||
@@ -590,18 +730,29 @@
     const duration=Number(ui.batchDuration.value),gap=Number(ui.batchGap.value);
     if(!Number.isInteger(duration)||duration<3||duration>30||
        !Number.isInteger(gap)||gap<3||gap>30)return;
-    if(ui.batchScope.value==='missing' && !trials.length){
+    if(ui.batchScope.value==='unverified' &&
+       (!validSha(ui.receiverSha.value)||!validSha(ui.emitterSha.value))){
+      batch.message='Receiver-unverified retest requires both firmware SHAs, so results '+
+        'from a different receiver or firmware are not silently excluded.';
+      updateBatchUi();return;
+    }
+    if((ui.batchScope.value==='missing'||ui.batchScope.value==='unverified') && !trials.length){
       batch.message='Import your previous trial CSV first. Remaining cases '+
         'are calculated only from observed successful transmitter END events.';
       updateBatchUi();return;
     }
     const queue=ui.batchScope.value==='missing' ?
       core.remainingEmitterPlan(cases,trials):
+      ui.batchScope.value==='unverified' ? core.receiverRetestPlan(cases,trials,{receiver:ui.receiverBoard.value,
+        receiverSha:ui.receiverSha.value.trim(),emitterSha:ui.emitterSha.value.trim()}) :
       core.batchPlan(cases,ui.batchScope.value);
     if(!queue.length){
       batch.message='No remaining cases in the selected scope. Check imported CSV.';
       updateBatchUi();return;
     }
+    if(ui.batchScope.value==='unverified' && !window.confirm(
+      'Retest '+queue.length+' cases without a prior complete verified receiver observation. '+
+      'This includes cases with successful emission but missing receiver proof.'))return;
     if(ui.batchScope.value==='missing' && !window.confirm(
       'Run '+queue.length+' remaining transmitter cases out of '+cases.length+
       '? This omits case IDs with recorded TRUTH END ok from the current/imported '+
@@ -613,6 +764,20 @@
     const token=runToken;
     updateBatchUi();
     try{
+      const supported=await probeEmitterCatalog();
+      if(!supported){batch.message='Connected emitter LIST unavailable; no RF sent.';updateBatchUi();return;}
+      if(emitterBuildSha && ui.emitterSha.value.trim() &&
+          ui.emitterSha.value.trim().toLowerCase()!==emitterBuildSha){
+        batch.message='Emitter SHA does not match connected firmware; no RF started.';
+        notice(batch.message,true);updateBatchUi();return;
+      }
+      const missing=queue.filter(c=>!supported.has(c.id));
+      if(missing.length){
+        batch.message='Firmware catalog mismatch: connected transmitter supports '+supported.size+
+          ' IDs; unsupported selected cases: '+missing.map(c=>c.id).join(', ')+
+          '. Flash matching LAB firmware before running this scope.';
+        notice(batch.message,true);updateBatchUi();return;
+      }
       var mirrorReady=await pauseReceiverMirrorForDetection();
       if(!mirrorReady){
         if(!window.confirm('SquachWatch mirror could not be paused. '+
@@ -652,7 +817,7 @@
       if(!window.confirm('Run '+queue.length+' signals sequentially while attended?'+
         ' STOP cancels the remaining tests. Export the CSV to save results.'))return;
       clearBatchTimers();
-      batch.queue=queue;batch.index=0;batch.completed=0;batch.failures=0;batch.unverified=0;
+      batch.queue=queue;batch.index=0;batch.completed=0;batch.failures=0;batch.unverified=0;batch.evidenceRetryIndex=-1;
       batch.duration=duration;batch.gap=gap;batch.active=true;batch.current=null;
       batch.paused=false;batch.pauseRequested=false;saveBatchCheckpoint();
       if(batch.receiverLogUnavailable){
@@ -681,6 +846,7 @@
       t._receiverSession=devices.receiver.port?devices.receiver.session:-1;
       t._mac=core.normalizeMac(event.mac);
       t._startedAt=Date.now();
+      t._logSnapshots=0;t._logTimeouts=0;
       var receiver=devices.receiver;
       // UI-controlled runs have a dedicated LOG preflight baseline.
       // Externally started tests can use a recently completed poll.
@@ -716,10 +882,12 @@
           }
           trials[i]._endedAt=Date.now();
           if(trials[i].emission==='failed')trials[i].window='incomplete';
-          else if(finishAutoMatch(trials[i])){
+          if(finishAutoMatch(trials[i])){
             matchedLog(new Date().toLocaleTimeString()+'  '+trials[i].id+
               '  FINAL '+core.status(trials[i],catalog)+
               '  receiver '+trials[i].observed+' · emitter END ok');
+          }else if(!provisionalNotes){
+            trials[i].notes+=logEvidenceSummary(trials[i]);
           }
           break;
         }
@@ -770,6 +938,35 @@
       append(role,'[serial line too long; discarded incomplete row]\n');
     }
     lines.forEach(function(line){
+      if(role==='emitter'){
+        const build=/^BUILD,SHA,([a-fA-F0-9]{40}|UNSTAMPED)$/.exec(line.trim());
+        if(build){
+          emitterBuildSha=build[1]==='UNSTAMPED'?null:build[1].toLowerCase();
+          if(emitterBuildSha){
+            if(!ui.emitterSha.value.trim())ui.emitterSha.value=emitterBuildSha;
+            else if(ui.emitterSha.value.trim().toLowerCase()!==emitterBuildSha)
+              notice('Emitter SHA mismatch: entered '+ui.emitterSha.value.trim()+
+                ' but connected hardware reports '+emitterBuildSha+'. Correct SHA before scoring.',true);
+          }
+        }
+      }
+      if(role==='emitter' && emitterCatalogProbe){
+        const footer=/^LIST_END,([0-9]{1,5}),([A-Fa-f0-9]{8})$/.exec(line.trim());
+        if(footer){
+          emitterCatalogProbe.footerCount=Number(footer[1]);
+          emitterCatalogProbe.footerHash=footer[2].toUpperCase();
+          emitterCatalogProbe.newProtocol=true;
+        }
+        if(/^CATALOG,[0-9]{1,5},[A-Fa-f0-9]{8}$/.test(line.trim()))
+          emitterCatalogProbe.newProtocol=true;
+        if(/^BUILD,SHA,/.test(line.trim()))
+          emitterCatalogProbe.newProtocol=true;
+        const match=/^CASE,([A-Z0-9_-]+),/.exec(line);
+        if(match){
+          emitterCatalogProbe.ids.add(match[1]);
+          emitterCatalogProbe.lastLineAt=Date.now();
+        }
+      }
       if(desktopMode&&role==='receiver'&&line.startsWith('UI ')){
         // PR #233 receiver state telemetry is separate from LOG evidence.
         desktopEvent('receiver-ui',{role:role,line:line});
@@ -813,7 +1010,7 @@
     finally{
       if(d.port===port){
         if(batch.active)endBatch('Automation stopped: '+role+' serial read closed.',role==='receiver');
-        if(role==='receiver')stopWatchPolling();
+        if(role==='receiver'){receiverMirror=false;receiverNative=false;stopWatchPolling();}
         d.port=null;
         try{await port.close();}catch(_){}
         updateButtons();
@@ -834,7 +1031,10 @@
         throw new Error('Unsupported baud rate.');
       await port.open({baudRate:baud});
       var d=devices[role];d.port=port;d.baud=baud;d.buffer='';
-      if(role==='emitter'){epoch++;transmitting=false;cancelRunAck();}
+      if(role==='emitter'){
+         epoch++;transmitting=false;cancelRunAck();
+         emitterCatalogIds=null;emitterCatalogProbe=null;emitterBuildSha=null;
+       }
       else d.session++;
       opening[role]=false;updateButtons();
       append(role,'\n[connected at '+baud+' baud; '+
@@ -852,10 +1052,11 @@
     var d=devices[role],p=d.port;
     if(!p)return;
     d.port=null;
-    if(role==='receiver')receiverMirror=false;
+    if(role==='receiver'){receiverMirror=false;receiverNative=false;}
     if(batch.active)endBatch('Automation stopped: '+role+' disconnected.',role==='receiver');
     if(role==='receiver')stopWatchPolling();
     if(role==='emitter'){
+      emitterCatalogIds=null;emitterCatalogProbe=null;emitterBuildSha=null;
       runToken++;devices.receiver.preRun=null;
       transmitting=false;cancelRunAck();
       runProgress('Transmitter disconnected. Connect again to run a case.');
@@ -886,8 +1087,49 @@
     emitterWrites=pending.then(function(){},function(){});
     return pending;
   }
+  async function probeEmitterCatalog(){
+    if(emitterCatalogIds)return emitterCatalogIds;
+    if(!devices.emitter.port)return null;
+    if(emitterCatalogProbe)return emitterCatalogProbe.promise;
+    // Legacy and new firmware both provide LIST; never trust an entered SHA
+    // as a substitute for real connected transmitter case capabilities.
+    const probe={ids:new Set(),lastLineAt:0,promise:null,
+      footerCount:null,footerHash:null,newProtocol:!!emitterBuildSha};
+    emitterCatalogProbe=probe;
+    probe.promise=(async function(){
+      // New firmware reports its actual CI source SHA. Older versions will
+      // ignore BUILD; LIST remains compatible with both catalog sizes.
+      await sendEmitter('BUILD');
+      await sendEmitter('CATALOG');
+      if(!(await sendEmitter('LIST')))return null;
+      const begun=Date.now();
+      while(Date.now()-begun<8000){
+        await new Promise(resolve=>setTimeout(resolve,125));
+        if(emitterCatalogProbe!==probe||!devices.emitter.port)return null;
+        if(probe.footerCount!==null){
+          const hash=core.catalogHash(Array.from(probe.ids).map(id=>({id:id})));
+          if(probe.ids.size!==probe.footerCount ||
+             hash!==probe.footerHash){
+            notice('Emitter LIST was incomplete/corrupt (count or hash mismatch); no RF sent.',true);
+            return null;
+          }
+          emitterCatalogIds=new Set(probe.ids);
+          return emitterCatalogIds;
+        }
+        if(!probe.newProtocol && probe.ids.size &&
+           Date.now()-probe.lastLineAt>=800){
+          // Previous SquachEmit firmware has no LIST_END trailer.
+          emitterCatalogIds=new Set(probe.ids);
+          return emitterCatalogIds;
+        }
+      }
+      return null;
+    })();
+    try{return await probe.promise;}
+    finally{if(emitterCatalogProbe===probe)emitterCatalogProbe=null;}
+  }
   async function run(fromBatch){
-    if(batch.active&&!fromBatch)return;
+    if((batch.active||preparingBatch)&&!fromBatch)return;
     if(fromBatch&&(!batch.active||!batch.current||batch.current.id!==ui.caseSelect.value))return;
     var c=catalog[ui.caseSelect.value],duration=Number(ui.duration.value);
     if(startingRun||awaitingBegin||transmitting||!c||!ui.authorization.checked||
@@ -897,6 +1139,20 @@
     updateButtons();
     runProgress('Preparing to transmit '+c.id+'…');
     try{
+      const supported=await probeEmitterCatalog();
+      if(token!==runToken||!devices.emitter.port)return;
+      if(emitterBuildSha && ui.emitterSha.value.trim() &&
+          ui.emitterSha.value.trim().toLowerCase()!==emitterBuildSha){
+        runProgress('Entered emitter SHA differs from connected firmware; no RF sent.');
+        if(fromBatch)advanceBatch('Emitter SHA mismatch',true,true);
+        return;
+      }
+      if(!supported||!supported.has(c.id)){
+        runProgress(!supported?'Emitter LIST unavailable; no RF sent.':
+          'Selected case is unsupported by connected emitter; no RF sent.');
+        if(fromBatch)advanceBatch('Firmware catalog unsupported or unavailable',true,true);
+        return;
+      }
       var receiver=devices.receiver,baseline=null;
       // A receiver firmware lacking structured LOG cannot verify RF hits.
       // A user-approved transmitter-only batch skips repeated 3.8s LOG
@@ -913,16 +1169,23 @@
           baseline=receiver.lastSnapshot;
           runProgress('Using fresh SquachWatch baseline; sending RUN…');
         }else{
-          runProgress('Refreshing SquachWatch LOG baseline (max 1.2 seconds)…');
+          runProgress('Refreshing SquachWatch LOG baseline (1.2s manual / 7.8s batch)…');
           var timer;
           try{
             baseline=await Promise.race([
               requestWatchSnapshot(),
               new Promise(function(resolve){
-                timer=setTimeout(function(){resolve(null);},fromBatch?4200:1200);
+                timer=setTimeout(function(){resolve(null);},fromBatch?7800:1200);
               })
             ]);
           }finally{if(timer)clearTimeout(timer);}
+          // One bounded recovery before giving up on this case's baseline.
+          // This improves scoreability when the Freenove LOG response was
+          // delayed by scanning/UI work. A retry never creates evidence.
+          if(fromBatch && !baseline && token===runToken && receiver.port){
+            runProgress('Receiver LOG baseline late; retrying once (max 3.8 seconds)…');
+            baseline=await requestWatchSnapshot();
+          }
         }
         if(token!==runToken || !devices.emitter.port)return;
         // An intermittent LOG timeout cannot halt a 369-signal suite.
@@ -942,8 +1205,9 @@
             'its detection cannot be auto-scored without a fresh baseline.');
         }
       }else{
-        receiver.preRun=noBatchLog?{id:c.id,snapshot:null,expiresAt:Date.now()+5000}:null;
-        if(fromBatch&&noBatchLog && batch.current)batch.current.noBaseline=true;
+        receiver.preRun=noBatchLog?{id:c.id,snapshot:null,expiresAt:Date.now()+5000}:
+          {id:c.id,snapshot:null,expiresAt:Date.now()+5000};
+        if(fromBatch && batch.current)batch.current.noBaseline=true;
         if(receiver.port&&!receiverLogsReady)
           autoStatus('RUN permitted without verified LOG: receiver classification '+
             'remains UNTESTED without independent detection evidence.');
@@ -983,14 +1247,33 @@
       // Preserve the unique per-trial run ID rather than replacing it with
       // the session prefix when saving an observation.
       run_id:old.run_id,
-      receiver:ui.receiverBoard.value,
-      receiver_sha:ui.receiverSha.value.trim()||old.receiver_sha,
-      emitter_sha:ui.emitterSha.value.trim()||old.emitter_sha,
+      // Never relabel imported Freenove/CYD evidence or replace a
+      // recorded firmware identity when the current form uses a different
+      // board or SHA. Cross-device edits previously corrupted provenance.
+      receiver:old.receiver||ui.receiverBoard.value,
+      receiver_sha:old.receiver_sha||
+        (old.receiver===ui.receiverBoard.value?ui.receiverSha.value.trim():''),
+      emitter_sha:old.emitter_sha||ui.emitterSha.value.trim(),
       emission:old.seq==null?(ui.emissionStatus.value||old.emission):old.emission,
       window:ui.listenWindow.value||'',
       observed:ui.observed.value,latency_ms:ui.latencyMs.value.trim(),
       notes:ui.evidenceNotes.value.trim()
     });
+    if(result.window==='complete'&&result.emission==='ok'&&
+       result.observed==='NONE'){
+      if(old._autoHit){
+        text('observationNotice','Cannot set NONE: an attributable verified '+
+          'exact-MAC receiver detection already exists for this trial.');
+        return;
+      }
+      // Emitter-generated notes are NOT manual scan-health evidence.
+      if(!/SCAN-VERIFIED:\s*.{20,}/i.test(result.notes)){
+        text('observationNotice','To score NONE, append SCAN-VERIFIED: followed '+
+          'by at least 20 characters of independent uninterrupted scan-window '+
+          'evidence. An empty LOG alone does not qualify.');
+        return;
+      }
+    }
     if(result.window==='complete'&&result.emission==='ok'&&!result.observed){
       text('observationNotice','Choose a receiver classification or NONE for a complete listening window.');return;
     }
@@ -1049,10 +1332,7 @@
       baseCases=data;
       applyReceiverLibrary();
       desktopEvent('catalog',{cases:cases});
-      ui.caseSelect.replaceChildren(option('','Choose a test case…'));
-      cases.forEach(function(c){
-        ui.caseSelect.appendChild(option(c.id,core.signalName(c)+'  ['+c.id+']'));
-      });
+      renderCaseOptions();
       var values=Array.from(new Set(cases.map(function(c){return c.expected;})
         .concat(['NONE','ALPR','CAMERA','DEAUTH','EVILTWIN','RING','AXON']))).sort();
       ui.observed.replaceChildren(option('','Not evaluated'));
@@ -1062,11 +1342,21 @@
     }catch(e){
       notice('Catalog could not load: '+e.message+'. Run the published workbench site or the build-installer static output.',true);
       ui.caseSelect.replaceChildren(option('','Case catalog unavailable'));
+      ui.caseSearch.disabled=true;
+      ui.caseSearchClear.disabled=true;
+      text('caseSearchStatus','Scenario search unavailable until catalog loads.');
     }
   }
   function applySessionShas(){
     var receiverSha=ui.receiverSha.value.trim();
     var emitterSha=ui.emitterSha.value.trim();
+    if([receiverSha,emitterSha].some(function(v){return /^[a-f0-9]{64}$/i.test(v);})){
+      text('shaNotice','Application SHA-256 checksum detected. Copy COMMIT from the firmware installer, not SHA256 (application).');return;
+    }
+    if(emitterBuildSha && emitterSha.toLowerCase()!==emitterBuildSha){
+      text('shaNotice','Connected emitter reports '+emitterBuildSha+
+        ', not '+emitterSha+'. Do not overwrite trial provenance.');return;
+    }
     if(!validSha(receiverSha)||!validSha(emitterSha)){
       text('shaNotice','Enter real 7–40-character hexadecimal commit SHAs for both boards first.');
       return;
@@ -1115,12 +1405,8 @@
     if(!baseCases.length || !forkProfile)return;
     var old=ui.caseSelect.value;
     applyReceiverLibrary();
-    ui.caseSelect.replaceChildren(option('','Choose a test case…'));
-    cases.forEach(function(c){
-      ui.caseSelect.appendChild(option(c.id,core.signalName(c)+'  ['+c.id+']'));
-    });
-    if(catalog[old])ui.caseSelect.value=old;
-    chooseCase();redrawTrials();updateBatchUi();
+    renderCaseOptions(old);
+    redrawTrials();updateBatchUi();
     notice('Receiver expectations set to '+ui.receiverLibrary.value+
       '. Transmitted RF patterns and case IDs are unchanged.',false);
   });
@@ -1128,7 +1414,9 @@
   ['receiverSha','emitterSha'].forEach(function(id){
     ui[id].addEventListener('input',function(){
       updateButtons();
-      if(validSha(ui.receiverSha.value)&&validSha(ui.emitterSha.value)){
+      if([ui.receiverSha.value.trim(),ui.emitterSha.value.trim()].some(function(v){return /^[a-f0-9]{64}$/i.test(v);})){
+        text('shaNotice','Application SHA-256 checksum detected. Use the installer COMMIT value, not SHA256 (application).');
+      }else if(validSha(ui.receiverSha.value)&&validSha(ui.emitterSha.value)){
         text('shaNotice','Both commit SHAs look valid. Click Apply to score '+
           'current or imported trials; new trials capture them automatically.');
       }else{
@@ -1138,6 +1426,12 @@
     });
   });
   ui.caseSelect.addEventListener('change',chooseCase);
+  ui.caseSearch.addEventListener('input',function(){renderCaseOptions();});
+  ui.caseSearchClear.addEventListener('click',function(){
+    ui.caseSearch.value='';
+    renderCaseOptions();
+    ui.caseSearch.focus();
+  });
   ui.authorization.addEventListener('change',updateButtons);
   ui.duration.addEventListener('input',updateButtons);
   ui.emitConnect.addEventListener('click',function(){void connect('emitter');});
@@ -1163,7 +1457,7 @@
     const cp=readBatchCheckpoint();if(!cp)return;
     if(!window.confirm('Resume '+(cp.ids.length-cp.index)+' cases? Previous receiver observations are not restored. Confirm authorized attended testing.'))return;
     batch.queue=cp.ids.map(id=>catalog[id]);batch.index=cp.index;batch.completed=cp.completed;
-    batch.duration=cp.duration;batch.gap=cp.gap;batch.failures=cp.failures;batch.unverified=cp.unverified;
+    batch.duration=cp.duration;batch.gap=cp.gap;batch.failures=cp.failures;batch.unverified=cp.unverified;batch.evidenceRetryIndex=-1;
     batch.receiverLogUnavailable=!devices.receiver.lastSnapshot;
     if(batch.receiverLogUnavailable && !window.confirm('Receiver LOG is unavailable. ' +
       'Resume this checkpoint as TRANSMITTER-ONLY / UNVERIFIED?'))return;
@@ -1251,14 +1545,39 @@
     function desktopSend(role,cmd){
       var value=String(cmd||'').trim().toUpperCase();
       if(role==='receiver'){
-        if(!/^(LOG|RADIO|RADIO SCAN|MEM|WIFI|BLACKBOX|ROT|SCAN (?:AUTO|ACTIVE|PASSIVE)|CLOCK [01] [0-2] [0-6]|BG (?:[0-9]|1[0-9])|MIRROR (?:ON|OFF|FRAME|TOUCH [0-9]{1,3} [0-9]{1,3} (?:DOWN|MOVE|UP))|UI (?:ON|OFF|GET|TOUCH [0-9]{1,3} [0-9]{1,3} (?:DOWN|MOVE|UP)))$/.test(value))
+        if(!/^(LOG|RADIO|RADIO SCAN|MEM|WIFI|BLACKBOX|ROT|SCAN (?:AUTO|ACTIVE|PASSIVE)|CLOCK [01] [0-2] [0-6]|BG (?:[0-9]|1[0-9])|MIRROR (?:ON|OFF|FRAME(?: [0-9]{1,5})?|TOUCH [0-9]{1,3} [0-9]{1,3} (?:DOWN|MOVE|UP))|UI (?:ON|OFF|GET|TOUCH [0-9]{1,3} [0-9]{1,3} (?:DOWN|MOVE|UP)|HELLO|COUNTS|LIST [0-9]{1,3} [0-9]{1,2}))$/.test(value))
           return Promise.resolve(false);
         if((batch.active||preparingBatch||startingRun||awaitingBegin||transmitting)&&
-           /^(?:MIRROR (?:ON|FRAME|TOUCH)|UI (?:ON|GET|TOUCH))/.test(value))return Promise.resolve(false);
+           /^(?:MIRROR (?:ON|FRAME|TOUCH)|UI (?:ON|HELLO|GET|COUNTS|LIST|TOUCH))/.test(value))return Promise.resolve(false);
         if(batch.active&&!/^(?:RADIO|MEM|MIRROR OFF|UI OFF)$/.test(value))
           return Promise.resolve(false);
+        // Keep sequence and touchscreen inputs within the protocol bounds.
+        const frame=value.match(/^MIRROR FRAME ([0-9]{1,5})$/);
+        if(frame&&(+frame[1]<1||+frame[1]>65535))return Promise.resolve(false);
+        const page=value.match(/^UI LIST ([0-9]{1,3}) ([0-9]{1,2})$/);
+        if(page&&(+page[1]>255||+page[2]>8))return Promise.resolve(false);
+        if(value==='UI ON'){
+          if(receiverMirror)return Promise.resolve(false);
+          if(receiverNative)return Promise.resolve(true);
+          receiverNative=true;stopWatchPolling();
+          return sendReceiver(value).then(function(ok){
+            if(!ok){receiverNative=false;if(devices.receiver.port)startWatchPolling();}
+            return ok;
+          });
+        }
+        if(value==='UI OFF'){
+          return sendReceiver(value).then(function(ok){
+            // A failed serial write cannot prove that native streaming stopped.
+            if(ok){
+              receiverNative=false;
+              if(devices.receiver.port&&!receiverMirror)startWatchPolling();
+            }
+            return ok;
+          });
+        }
         if(value==='MIRROR ON'){
           if(receiverMirror)return Promise.resolve(true);
+          if(receiverNative)return Promise.resolve(false);
           receiverMirror=true;
           // Prevent the structured LOG poller and binary image transport
           // competing for the same serial channel. The caller explicitly
@@ -1271,15 +1590,20 @@
         }
         if(value==='MIRROR OFF'){
           return sendReceiver(value).then(function(ok){
-            receiverMirror=false;
-            if(devices.receiver.port)startWatchPolling();
+            if(ok){
+              receiverMirror=false;
+              if(devices.receiver.port&&!receiverNative)startWatchPolling();
+            }
             return ok;
           });
         }
         if(value==='LOG'){
-          if(receiverMirror)return Promise.resolve(false);
+          if(receiverMirror||receiverNative)return Promise.resolve(false);
           return requestWatchSnapshot().then(function(r){return !!r;});
         }
+        if(/^UI (?:HELLO|GET|COUNTS|LIST|TOUCH)/.test(value)&&
+           (receiverMirror|| (value!=='UI HELLO'&&!receiverNative)))
+          return Promise.resolve(false);
         return sendReceiver(value);
       }
       if(role==='emitter'){
