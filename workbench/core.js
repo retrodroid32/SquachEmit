@@ -482,6 +482,19 @@
     }).map(function(t){return t.id;}));
     return batchPlan(all,'all').filter(function(c){return !done.has(c.id);});
   }
+  // Browsing and filtering never change the firmware catalog or batch order.
+  // Search the human-facing label, case ID, description, carrier and expected
+  // detection category. Multiple words may match across different fields.
+  function searchCases(all,query) {
+    var terms=trim(query).toLocaleLowerCase().split(/\s+/).filter(Boolean);
+    return (all||[]).filter(function(c){
+      var haystack=[signalName(c),c.id,c.description,c.carrier,c.expected]
+        .map(function(x){return trim(x).toLocaleLowerCase();}).join(' ');
+      return terms.every(function(term){return haystack.includes(term);});
+    }).slice().sort(function(a,b){
+      return signalName(a).localeCompare(signalName(b))||a.id.localeCompare(b.id);
+    });
+  }
   function batchPlan(all,scope) {
     if(!['all','BLE','WIFI'].includes(scope))throw Error('Invalid batch scope');
     return (all||[]).filter(function(c){return scope==='all'||c.carrier===scope;})
@@ -494,7 +507,7 @@
     parseWatchLogRow:parseWatchLogRow,newWatchLogParser:newWatchLogParser,
     matchWatchDetection:matchWatchDetection,
     findUnverifiedWatchObservation:findUnverifiedWatchObservation,
-    signalName:signalName,batchPlan:batchPlan,remainingEmitterPlan:remainingEmitterPlan,receiverRetestPlan:receiverRetestPlan,catalogHash:catalogHash,receiverCatalog:receiverCatalog,
+    signalName:signalName,searchCases:searchCases,batchPlan:batchPlan,remainingEmitterPlan:remainingEmitterPlan,receiverRetestPlan:receiverRetestPlan,catalogHash:catalogHash,receiverCatalog:receiverCatalog,
     status:status,pendingReason:pendingReason,score:score,makeTrial:makeTrial,applyEnd:applyEnd,
     exportCsv:exportCsv,parseCsv:parseCsv};
 });
