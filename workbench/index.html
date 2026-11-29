@@ -47,7 +47,9 @@
       <section class="panel" aria-labelledby="emittertitle">
         <div class="sectionhead"><span class="num">02</span><div><h2 id="emittertitle">Transmitter</h2><p>SquachEmit · Web Serial · 115,200 baud</p></div></div>
         <div class="connection"><span id="emitState" class="state">DISCONNECTED</span><div class="buttons"><button id="emitConnect" class="outlined">Connect</button><button id="emitDisconnect" disabled>Disconnect</button></div></div>
-        <div class="formrow"><label for="caseSelect">Test scenario</label><select id="caseSelect"><option value="">Loading the 369-case catalog…</option></select></div>
+        <div class="formrow"><label for="caseSearch">Search test scenarios</label><div class="scenario-search"><input id="caseSearch" type="search" autocomplete="off" spellcheck="false" aria-controls="caseSelect" placeholder="Search device, case ID, classification…"><button id="caseSearchClear" class="outlined" type="button" disabled>Clear</button></div></div>
+        <div class="formrow"><label for="caseSelect">Test scenario (A–Z)</label><select id="caseSelect"><option value="">Loading the 369-case catalog…</option></select></div>
+        <p id="caseSearchStatus" class="scenario-search-status" role="status" aria-live="polite">Loading scenarios…</p>
         <div id="caseDetails" class="casebox">Choose a case to inspect the emulated device, signal method and expected receiver classification.</div>
         <div class="formrow"><label for="duration">Transmit duration</label><div class="inline"><input id="duration" type="number" min="3" max="30" step="1" value="12"><span>seconds (3–30)</span></div></div>
         <label class="check"><input id="authorization" type="checkbox"> This is an authorized, controlled RF test. I understand vendor-OUI and model labels are synthetic and may be spoofed.</label>
