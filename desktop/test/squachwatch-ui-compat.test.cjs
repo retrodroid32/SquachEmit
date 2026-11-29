@@ -13,6 +13,7 @@ test('receiver UI stream is routed independently from genuine LOG evidence',()=>
   assert.match(wb,/desktopEvent\('receiver-ui'/);
   assert.match(wb,/else onWatchLine\(line\.trim\(\)\)/);
   assert.match(wb,/UI \(\?:ON\|OFF\|GET\|TOUCH/);
+  assert.match(wb,/\|HELLO\|COUNTS\|LIST \[0-9\]/);
   assert.match(wb,/batch\.active&&!\/\^\(\?:RADIO\|MEM\|MIRROR OFF\|UI OFF\)/);
 });
 test('desktop retains authentic SquachWatch pixel mirror while adding an explicit state probe',()=>{
@@ -23,7 +24,10 @@ test('desktop retains authentic SquachWatch pixel mirror while adding an explici
   assert.match(ui,/UI READY 1 SQUACHWATCH TOUCH STATE/);
   assert.match(ui,/UI STATE 1/);
   assert.match(ui,/Full screen remains available via authentic pixel mirror/);
-  assert.match(ui,/if\(mirrors\.receiver\.active\)await stopMirror\('receiver',true\)/);
+  assert.match(ui,/if\(mirrors\.receiver\.active\)\{/);
+  assert.match(ui,/const stopped=await stopMirror\('receiver',true\)/);
+  assert.match(ui,/if\(!stopped\)\{/);
+  assert.match(ui,/MIRROR OFF write failed/);
   assert.match(ui,/if\(role==='receiver'&&receiverUi\.enabled\)/);
 });
 test('numeric UI STATE frames are parsed fail closed and never depicted as LCD pixels',()=>{

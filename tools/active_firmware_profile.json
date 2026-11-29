@@ -1,54 +1,54 @@
 {
   "schema": 1,
-  "scenario_count": 362,
+  "scenario_count": 369,
   "firmware_sources": {
     "SquachEmit.ino": "90b4205813a2f7885bc1e12ce7431eebf7249f45",
-    "include": "cc1bb100ef4083fc3aacc1c8370c3fe4e259f74d",
+    "include": "bbc2a4dc3151894dac347b062cdb4493d5d1f9ea",
     "lib": "bbb71a1b441d98f3ada5d709c4b67a1c3395d161",
     "platformio.ini": "c3ff3725248b4c67d60da6903982515031c501f6",
-    "src": "cd2abc406b25424de82eaaa98010be54980cb48b"
+    "src": "6a85bc0f6eb435608ae83ac66d52718cdd156606"
   },
   "builds": {
     "cyd32-st7798": {
-      "title": "SquachEmit v1.1.0 CYD 3.2 R14.38 LAB — 362 RF Cases & Gear BACK Fix",
-      "version": "v1.1.0 MAINLINE · 362 cases",
-      "summary": "R14.38 LAB: 362 bounded synthetic BLE/Wi-Fi RF test cases. Corrected gear-menu navigation: BACK from Test Library, Quick Find, Favorites and TX History returns to the gear Main Menu, while nested library and home-origin paths retain their parent screen. Settings child BACK for Battery, Identity, Help, Recovery and Display returns to the first Settings page in both landscape and portrait. Upstream v1.50 static table 220/220 mapped to candidate emissions; receiver hardware validation remains pending. SHA-256 multi-part CYD 3.2 flashing.",
+      "title": "SquachEmit v1.1.0 CYD 3.2 ST7798 R14.54 UNIQUE WI-FI AP RUN IDENTITY LAB — 369 RF Cases",
+      "version": "v1.1.0 R14.54 LAB · 369 cases",
+      "summary": "R14.54 LAB CYD 3.2 ST7798: all 369 synthetic BLE/Wi-Fi test cases retained. Repeated Wi-Fi SoftAP runs receive a fresh temporary BSSID while the first 36 manufacturer prefix bits remain unchanged, so stale Freenove/SquachWatch LOG rows cannot be confused with a new AXON test. Source-authenticated USB BUILD/CATALOG and SHA-256 multi-part flashing remain required. Workbench alphabetical 369-case search and existing exact-MAC/fresh-baseline scoring are preserved. BLE, Wi-Fi Remote ID, real on-air vendor signature fidelity, LCD mirror accuracy and hardware acceptance are not newly verified.",
       "highlights": [
-        "111 additional v1.50 Wi-Fi manufacturer-prefix SoftAP transmitters, individually selectable.",
-        "3 additional BLE service UUID advertisements; full FFFA Remote ID emission already available.",
-        "220/220 upstream static lookup entries mapped to candidate emissions; 362 total cases.",
-        "Active AP BSSID readback and bounded retry before reporting RF transmission.",
-        "10 fork-only OUI cases retained; case-unique MACs support expanded fixture library.",
-        "LAB only, physical receiver pass/fail unverified; no automatic RF transmission.",
-        "Gear-menu BACK routing for four entries plus nested category paths, tested in landscape and portrait."
+        "Fresh synthetic Wi-Fi SoftAP BSSID for each user-started RUN; preserves all 24-, 28- and 36-bit registered prefixes.",
+        "Stable on-air AP MAC throughout setup/readback and TRUTH BEGIN/END for each single transmission.",
+        "Stale AXON exact-MAC receiver LOG evidence is no longer reused across consecutive Wi-Fi AP runs.",
+        "No changes to BLE/Remote ID identities or the reviewed 369 test-case catalog and firmware fingerprints.",
+        "Workbench supports alphabetical case names and search while retaining independent exact-MAC evidence scoring.",
+        "BUILD source SHA and CATALOG/LIST_END count/hash required; SHA-256 multi-part firmware integrity enforced.",
+        "Hardware AXON repeat tests, BLE/Wi-Fi RF reliability, continuous scan health and LCD pixel mirroring remain pending."
       ]
     },
     "c5-waveshare-28": {
-      "title": "SquachEmit v1.1.0 Waveshare ESP32-C5 2.8 R14.37 LAB — 362 Hardware RF Cases",
-      "version": "v1.1.0 MAINLINE · 362 cases",
-      "summary": "R14.37 LAB (boot catalog-count fix): 362 bounded synthetic on-air BLE/Wi-Fi cases. Added all 111 remaining v1.50 OUI-prefix SoftAP transmissions and 3 BLE UUID advertisements, preserving 10 fork-only cases and previous 238 fixtures. Hardware confirms active Wi-Fi AP MAC after startup; retries failed AP starts once. Upstream v1.50 source table mapping 220/220 candidate fixtures. Not a claim of complete parser/behavioral or physical receiver validation. SHA-256 multi-part flashing for Waveshare ESP32-C5 2.8.",
+      "title": "SquachEmit v1.1.0 Waveshare C5 2.8 R14.54 UNIQUE WI-FI AP RUN IDENTITY LAB — 369 RF Cases",
+      "version": "v1.1.0 R14.54 LAB · 369 cases",
+      "summary": "R14.54 LAB Waveshare C5 2.8: all 369 synthetic BLE/Wi-Fi test cases retained. Repeated Wi-Fi SoftAP runs receive a fresh temporary BSSID while the first 36 manufacturer prefix bits remain unchanged, so stale Freenove/SquachWatch LOG rows cannot be confused with a new AXON test. Source-authenticated USB BUILD/CATALOG and SHA-256 multi-part flashing remain required. Workbench alphabetical 369-case search and existing exact-MAC/fresh-baseline scoring are preserved. BLE, Wi-Fi Remote ID, real on-air vendor signature fidelity, LCD mirror accuracy and hardware acceptance are not newly verified.",
       "highlights": [
-        "111 additional v1.50 Wi-Fi manufacturer-prefix SoftAP transmitters, individually selectable.",
-        "3 additional BLE service UUID advertisements; full FFFA Remote ID emission already available.",
-        "220/220 upstream static lookup entries mapped to candidate emissions; 362 total cases.",
-        "Active AP BSSID readback and bounded retry before reporting RF transmission.",
-        "10 fork-only OUI cases retained; case-unique MACs support expanded fixture library.",
-        "LAB only, physical receiver pass/fail unverified; no automatic RF transmission.",
-        "All three board boot banners now report the compiled scenario count rather than stale 172-case text."
+        "Fresh synthetic Wi-Fi SoftAP BSSID for each user-started RUN; preserves all 24-, 28- and 36-bit registered prefixes.",
+        "Stable on-air AP MAC throughout setup/readback and TRUTH BEGIN/END for each single transmission.",
+        "Stale AXON exact-MAC receiver LOG evidence is no longer reused across consecutive Wi-Fi AP runs.",
+        "No changes to BLE/Remote ID identities or the reviewed 369 test-case catalog and firmware fingerprints.",
+        "Workbench supports alphabetical case names and search while retaining independent exact-MAC evidence scoring.",
+        "BUILD source SHA and CATALOG/LIST_END count/hash required; SHA-256 multi-part firmware integrity enforced.",
+        "Hardware AXON repeat tests, BLE/Wi-Fi RF reliability, continuous scan health and LCD pixel mirroring remain pending."
       ]
     },
     "s3-devkit": {
-      "title": "SquachEmit v1.1.0 ESP32-S3 DevKit R14.37 LAB — 362 Hardware RF Cases",
-      "version": "v1.1.0 MAINLINE · 362 cases",
-      "summary": "R14.37 LAB (boot catalog-count fix): 362 bounded synthetic on-air BLE/Wi-Fi cases. Added all 111 remaining v1.50 OUI-prefix SoftAP transmissions and 3 BLE UUID advertisements, preserving 10 fork-only cases and previous 238 fixtures. Hardware confirms active Wi-Fi AP MAC after startup; retries failed AP starts once. Upstream v1.50 source table mapping 220/220 candidate fixtures. Not a claim of complete parser/behavioral or physical receiver validation. SHA-256 multi-part flashing for ESP32-S3 DevKit.",
+      "title": "SquachEmit v1.1.0 ESP32-S3 DevKit R14.54 UNIQUE WI-FI AP RUN IDENTITY LAB — 369 RF Cases",
+      "version": "v1.1.0 R14.54 LAB · 369 cases",
+      "summary": "R14.54 LAB ESP32-S3 DevKit: all 369 synthetic BLE/Wi-Fi test cases retained. Repeated Wi-Fi SoftAP runs receive a fresh temporary BSSID while the first 36 manufacturer prefix bits remain unchanged, so stale Freenove/SquachWatch LOG rows cannot be confused with a new AXON test. Source-authenticated USB BUILD/CATALOG and SHA-256 multi-part flashing remain required. Workbench alphabetical 369-case search and existing exact-MAC/fresh-baseline scoring are preserved. BLE, Wi-Fi Remote ID, real on-air vendor signature fidelity, LCD mirror accuracy and hardware acceptance are not newly verified.",
       "highlights": [
-        "111 additional v1.50 Wi-Fi manufacturer-prefix SoftAP transmitters, individually selectable.",
-        "3 additional BLE service UUID advertisements; full FFFA Remote ID emission already available.",
-        "220/220 upstream static lookup entries mapped to candidate emissions; 362 total cases.",
-        "Active AP BSSID readback and bounded retry before reporting RF transmission.",
-        "10 fork-only OUI cases retained; case-unique MACs support expanded fixture library.",
-        "LAB only, physical receiver pass/fail unverified; no automatic RF transmission.",
-        "All three board boot banners now report the compiled scenario count rather than stale 172-case text."
+        "Fresh synthetic Wi-Fi SoftAP BSSID for each user-started RUN; preserves all 24-, 28- and 36-bit registered prefixes.",
+        "Stable on-air AP MAC throughout setup/readback and TRUTH BEGIN/END for each single transmission.",
+        "Stale AXON exact-MAC receiver LOG evidence is no longer reused across consecutive Wi-Fi AP runs.",
+        "No changes to BLE/Remote ID identities or the reviewed 369 test-case catalog and firmware fingerprints.",
+        "Workbench supports alphabetical case names and search while retaining independent exact-MAC evidence scoring.",
+        "BUILD source SHA and CATALOG/LIST_END count/hash required; SHA-256 multi-part firmware integrity enforced.",
+        "Hardware AXON repeat tests, BLE/Wi-Fi RF reliability, continuous scan health and LCD pixel mirroring remain pending."
       ]
     }
   }

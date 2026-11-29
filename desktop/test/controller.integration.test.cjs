@@ -10,6 +10,8 @@ const native=require('../public/native-emitter.js');
 test('Windows rail renders authentic USB frame and translates canvas pointer to MIRROR TOUCH',async()=>{
   const elements=new Map(),windowEvents=new Map(),timers=new Map();
   const commands=[];
+  let failReceiverMirrorOff=false;
+  let holdReceiverMirrorOff=false,releaseReceiverMirrorOff=null;
   let nextTimer=1;
   function element(id){
     if(elements.has(id))return elements.get(id);
@@ -49,12 +51,17 @@ test('Windows rail renders authentic USB frame and translates canvas pointer to 
     emitterBaud:2000000,batchActive:false};
   const api={
     getState:()=>state,
-    send:(role,cmd)=>{commands.push([role,cmd]);return Promise.resolve(true);},
+    send:(role,cmd)=>{commands.push([role,cmd]);
+      if(role==='receiver'&&cmd==='MIRROR OFF'&&holdReceiverMirrorOff)
+        return new Promise(resolve=>{releaseReceiverMirrorOff=resolve;});
+      return Promise.resolve(!(failReceiverMirrorOff&&role==='receiver'&&cmd==='MIRROR OFF'));
+    },
     connect:()=>Promise.resolve(),disconnect:()=>Promise.resolve(),
     setEmitterBaud:()=>true,runSelected:()=>Promise.resolve(),exportCsv:()=>{}
   };
   const win={
     SQEWorkbenchDesktop:api,SQEMirrorCodec:mirrorCodec,SQECydNative:native,
+    SQEWatchNativeV2:require('../public/native-watch-v2.js'),
     addEventListener:(name,callback)=>windowEvents.set(name,callback)
   };
   const context={
@@ -103,6 +110,15 @@ test('Windows rail renders authentic USB frame and translates canvas pointer to 
     255,0,0,255,0,0,255,255
   ]);
   assert.equal(elements.get('dc-placeholder-receiver').hidden,true);
+  // A legacy MIRROR READY without SEQBASE must keep bare FRAME requests.
+  const legacyCount=commands.filter(([r,c])=>r==='receiver'&&c==='MIRROR FRAME').length;
+  for(const [id,timer] of Array.from(timers)){
+    if(timer.ms===800){timers.delete(id);timer.fn();}
+  }
+  await drain();
+  assert.equal(commands.filter(([r,c])=>r==='receiver'&&c==='MIRROR FRAME').length,legacyCount+1);
+  assert.equal(commands.some(([r,c])=>r==='receiver'&&c==='MIRROR FRAME 9'),false,
+    'legacy receivers must not get unsupported sequence arguments');
   canvas.listeners.pointerdown({pointerId:4,clientX:1,clientY:0,
     preventDefault(){}});
   await drain();
@@ -119,12 +135,123 @@ test('Windows rail renders authentic USB frame and translates canvas pointer to 
   assert.ok(commands.some(([r,c])=>r==='receiver'&&c==='MIRROR OFF'));
   assert.equal(canvas.hidden,true,'stopped mirror cannot present stale pixels as live');
 
-  // The workbench automatically stops the receiver mirror during a signal
-  // test. The UI must hide the old pixels without issuing a duplicate OFF.
+  // A slow physical MIRROR OFF must keep both modes locked until its
+  // asynchronous write finishes. A second click cannot race through.
   click('mirror-on','receiver');
   await drain();
   receive('MIRROR READY RGB332 320x240');
   await drain();
+  holdReceiverMirrorOff=true;
+  click('mirror-off','receiver');
+  await drain();
+  assert.equal(typeof releaseReceiverMirrorOff,'function');
+  const lockHello=commands.filter(([r,c])=>r==='receiver'&&c==='UI HELLO').length;
+  const lockMirror=commands.filter(([r,c])=>r==='receiver'&&c==='MIRROR ON').length;
+  click('receiver-ui-on','receiver');
+  click('mirror-on','receiver');
+  await drain();
+  assert.equal(commands.filter(([r,c])=>r==='receiver'&&c==='UI HELLO').length,lockHello,
+    'native UI must not start while MIRROR OFF is in flight');
+  assert.equal(commands.filter(([r,c])=>r==='receiver'&&c==='MIRROR ON').length,lockMirror,
+    'pixel mirror must not restart while MIRROR OFF is in flight');
+  releaseReceiverMirrorOff(true);
+  releaseReceiverMirrorOff=null;holdReceiverMirrorOff=false;
+  await drain();
+  // Do not enable a competing UI serial stream if the receiver fails
+  // to stop an active physical LCD pixel capture.
+  click('mirror-on','receiver');
+  await drain();
+  receive('MIRROR READY RGB332 320x240');
+  await drain();
+  const helloBefore=commands.filter(([r,c])=>r==='receiver'&&c==='UI HELLO').length;
+  failReceiverMirrorOff=true;
+  click('receiver-ui-on','receiver');
+  await drain();
+  assert.equal(commands.filter(([r,c])=>r==='receiver'&&c==='UI HELLO').length,helloBefore,
+    'failed MIRROR OFF must block native UI negotiation');
+  assert.match(elements.get('dc-feedback-receiver').textContent,/MIRROR OFF write failed/);
+  failReceiverMirrorOff=false;
+  const mirrorOnBefore=commands.filter(([r,c])=>r==='receiver'&&c==='MIRROR ON').length;
+  click('mirror-on','receiver');
+  click('receiver-ui-on','receiver');
+  await drain();
+  assert.equal(commands.filter(([r,c])=>r==='receiver'&&c==='MIRROR ON').length,mirrorOnBefore,
+    'failed MIRROR OFF must quarantine pixel restart on the same connection');
+  assert.equal(commands.filter(([r,c])=>r==='receiver'&&c==='UI HELLO').length,helloBefore,
+    'failed MIRROR OFF must quarantine native UI even after USB writes recover');
+  assert.match(elements.get('dc-feedback-receiver').textContent,/Reconnect SquachWatch USB/);
+  state.receiverConnected=false;
+  windowEvents.get('sqe:state')();
+  state.receiverConnected=true;
+  windowEvents.get('sqe:state')();
+  // The new native-v2 probe exposes only source-verified counters; it must
+  // never synthesize LCD pixels or retain sensitive rows across a screen change.
+  click('receiver-ui-on','receiver');
+  await drain();
+  const receiverNative=line=>windowEvents.get('sqe:receiver-ui')({detail:{role:'receiver',line}});
+  assert.ok(commands.some(([r,c])=>r==='receiver'&&c==='UI HELLO'));
+  receiverNative('UI READY 2 SQUACHWATCH TOUCH PARTIAL');
+  await drain();
+  assert.ok(commands.some(([r,c])=>r==='receiver'&&c==='UI GET'));
+  receiverNative('UI STATE 2 11 1 320 240 1 4100 0 1');
+  await drain();
+  assert.ok(commands.some(([r,c])=>r==='receiver'&&c==='UI COUNTS'),
+    'confirmed v2 MAIN must request authoritative counter data');
+  receiverNative('UI COUNTS 2 11 '+require('../public/native-watch-v2.js').groups
+    .slice(0,11).map(([id])=>id+':1:4').join(' '));
+  assert.match(elements.get('dc-receiver-ui').textContent,/PARTIAL v2 TELEMETRY/);
+  assert.match(elements.get('dc-receiver-ui').textContent,/FLOCK: 1\/4/);
+  assert.equal(canvas.hidden,true,'native metadata must not fabricate LCD pixels');
+  receiverNative('UI STATE 2 12 4 320 240 1 4300 1 0');
+  receiverNative('UI STATE 2 13 3 320 240 1 4500 0 2');
+  await drain();
+  assert.ok(commands.some(([r,c])=>r==='receiver'&&c==='UI LIST 0 6'),
+    'confirmed v2 DEVICES must request the real RAM device list');
+  assert.doesNotMatch(elements.get('dc-receiver-ui').textContent,/FLOCK: 1\/4/,
+    'unsupported privacy state must revoke previous counter presentation');
+  assert.equal([...timers.values()].some(t=>t.ms===6000),false,
+    'v2 READY must cancel the native UI handshake timeout');
+  click('receiver-ui-off','receiver');
+  await drain();
+  // Unsupported receiver firmware can acknowledge serial writes without ever
+  // sending UI READY. The UI timeout must stop telemetry and restore LOG.
+  const offCount=commands.filter(([r,c])=>r==='receiver'&&c==='UI OFF').length;
+  click('receiver-ui-on','receiver');
+  await drain();
+  const timeout=[...timers].find(([,timer])=>timer.ms===6000);
+  assert.ok(timeout,'native UI startup must have a bounded timeout');
+  timers.delete(timeout[0]);timeout[1].fn();
+  await drain();
+  assert.equal(commands.filter(([r,c])=>r==='receiver'&&c==='UI OFF').length,offCount+1,
+    'native timeout must release UI session before receiver LOG can resume');
+  assert.match(elements.get('dc-receiver-ui').textContent,/LOG polling restored/);
+  const gets=commands.filter(([r,c])=>r==='receiver'&&c==='UI GET').length;
+  receiverNative('UI READY 2 SQUACHWATCH TOUCH PARTIAL');
+  await drain();
+  assert.equal(commands.filter(([r,c])=>r==='receiver'&&c==='UI GET').length,gets,
+    'late READY after timeout cannot revive obsolete native session');
+  // The workbench automatically stops the receiver mirror during a signal
+  // test. The UI must hide the old pixels without issuing a duplicate OFF.
+  click('mirror-on','receiver');
+  await drain();
+  receive('MIRROR READY RGB332 320x240 SEQBASE');
+  await drain();
+  const seqStart=commands.length;
+  receive('MIRROR BEGIN 10 2 1 RGB332');
+  receive('MIRROR ROW 10 0 '+Buffer.from([0xe0,0x03]).toString('base64'));
+  receive('MIRROR END 10');
+  for(const [id,timer] of Array.from(timers)){
+    if(timer.ms===800){timers.delete(id);timer.fn();}
+  }
+  await drain();
+  assert.ok(commands.slice(seqStart).some(([r,c])=>r==='receiver'&&c==='MIRROR FRAME 10'),
+    'SEQBASE receivers must receive the last completed frame sequence');
+  // A transient capture error must discard stale LCD pixels and resync
+  // rather than keeping a previous alert frame marked live.
+  receive('MIRROR BEGIN 10 2 1 RGB332');
+  receive('MIRROR ROW 10 0 !!!');
+  assert.equal(canvas.hidden,true,'corrupt capture hides stale prior frame');
+  assert.equal(elements.get('dc-placeholder-receiver').hidden,false);
   const oldOff=commands.filter(([r,c])=>r==='receiver'&&c==='MIRROR OFF').length;
   windowEvents.get('sqe:mirror-paused')({detail:{role:'receiver',
     reason:'Paused for exact-MAC LOG capture'}});
@@ -134,6 +261,12 @@ test('Windows rail renders authentic USB frame and translates canvas pointer to 
   assert.equal(commands.filter(([r,c])=>r==='receiver'&&c==='MIRROR OFF').length,oldOff,
     'detection runner, not UI, owns the already-sent MIRROR OFF');
 
+  // Late bytes after the receiver's detection-test pause must not render
+  // a stale screenshot as if the physical LCD were streaming live.
+  receive('MIRROR BEGIN 42 2 1 RGB332');
+  receive('MIRROR ROW 42 0 '+Buffer.from([0xe0,0x03]).toString('base64'));
+  receive('MIRROR END 42');
+  assert.equal(canvas.hidden,true,'late USB frame after pause must stay hidden');
   // Independent SquachEmit panel is PC-drawn. No TFT screenshot command.
   click('mirror-on','emitter');
   await drain();

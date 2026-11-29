@@ -27,6 +27,27 @@ assert.match(names.get('BLE-META-LUXOTTICA'),/^Luxottica \/ Ray-Ban —/);
 assert.match(names.get('OUI-AUTEL-18D7936'),/^Autel Intelligent/);
 assert.match(names.get('BLE-NEG-FLIP-MFG'),/^Flipper Zero —/);
 assert.throws(()=>core.signalName({id:'BLE-UNKNOWN-NEW',description:'x'}),/No device name/);
+// Manual scenario browsing must sort by visible device name (not case ID),
+ // and search by human-readable name, exact ID, description and receiver label.
+const alphabetic=core.searchCases(allCases,'');
+assert.equal(alphabetic.length,369,'alphabetical browsing must retain all RF cases');
+for(let i=1;i<alphabetic.length;i++){
+  const left=core.signalName(alphabetic[i-1]),right=core.signalName(alphabetic[i]);
+  assert.ok(left.localeCompare(right)<=0,'out-of-order scenario: '+left+' / '+right);
+}
+assert.ok(core.searchCases(allCases,'flock supplier').some(c=>c.id==='BLE-FLOCK-MFG'),
+  'search must find the human-facing device name/description');
+assert.ok(core.searchCases(allCases,'wifi axon').some(c=>c.id==='WIFI-AXON-AB4'),
+  'space-separated search terms may match across carrier and device name');
+assert.deepEqual(core.searchCases(allCases,'WIFI-AXON-AB4').map(c=>c.id),['WIFI-AXON-AB4'],
+  'search must find exact scenario IDs');
+assert.ok(core.searchCases(allCases,'negative OpenDroneID').some(c=>c.id==='BLE-NEG-DRONE-UUID'),
+  'search must find negative-control descriptions');
+assert.ok(core.searchCases(allCases,'SKIMMER').length>0,
+  'search must match expected receiver category');
+assert.equal(core.searchCases(allCases,'no-such-squachemit-case').length,0,
+  'unknown query must not fabricate a matching scenario');
+assert.equal(allCases.length,369,'search must not mutate source catalog');
 const forkProfile=JSON.parse(fs.readFileSync('workbench/fork_expectations.json','utf8'));
 const upstreamCases=core.receiverCatalog(allCases,'upstream',forkProfile);
 const forkCases=core.receiverCatalog(allCases,'fork',forkProfile);
@@ -57,6 +78,41 @@ assert.equal(core.batchPlan(allCases,'WIFI').length,253);
 assert.equal(new Set(fullPlan.map(x=>x.id)).size,369);
 assert.deepEqual(fullPlan.map(x=>x.id),core.batchPlan(allCases,'all').map(x=>x.id));
 assert.throws(()=>core.batchPlan(allCases,'unknown'),/scope/);
+const retestRows=[
+  {id:fullPlan[0].id,emission:'ok',window:'complete',observed:'DRONE'},
+  {id:fullPlan[1].id,emission:'ok',window:'',observed:'DRONE'},
+  {id:fullPlan[2].id,emission:'ok',window:'',observed:''},
+  {id:fullPlan[3].id,emission:'pending',window:'',observed:''}
+];
+const needsReceiver=core.receiverRetestPlan(allCases,retestRows);
+assert.equal(needsReceiver.length,368);
+const sameHardware={receiver:'FREENOVE-S3-3.5',receiverSha:'a'.repeat(40),emitterSha:'b'.repeat(40)};
+const mixed=[
+  {id:fullPlan[0].id,emission:'ok',window:'complete',observed:'DRONE',
+   receiver:'CYD-2.8',receiver_sha:'a'.repeat(40),emitter_sha:'b'.repeat(40)},
+  {id:fullPlan[1].id,emission:'ok',window:'complete',observed:'DRONE',
+   receiver:'FREENOVE-S3-3.5',receiver_sha:'a'.repeat(40),emitter_sha:'b'.repeat(40)},
+  {id:fullPlan[2].id,emission:'ok',window:'complete',observed:'DRONE',
+   receiver:'FREENOVE-S3-3.5',receiver_sha:'f'.repeat(40),emitter_sha:'b'.repeat(40)}
+];
+const exactReceiver=core.receiverRetestPlan(allCases,mixed,sameHardware);
+assert.equal(exactReceiver.length,368);
+assert.ok(exactReceiver.some(c=>c.id===fullPlan[0].id),
+  'another receiver must not suppress the Freenove retest');
+assert.ok(!exactReceiver.some(c=>c.id===fullPlan[1].id));
+assert.ok(exactReceiver.some(c=>c.id===fullPlan[2].id),
+  'another firmware SHA must not suppress the Freenove retest');
+
+assert.ok(!needsReceiver.some(c=>c.id===fullPlan[0].id));
+assert.ok(needsReceiver.some(c=>c.id===fullPlan[1].id));
+assert.ok(needsReceiver.some(c=>c.id===fullPlan[2].id));
+assert.ok(needsReceiver.some(c=>c.id===fullPlan[3].id));
+const stableCases=JSON.parse(fs.readFileSync('tests/cases.json','utf8'));
+assert.equal(stableCases.length,369);
+assert.equal(core.catalogHash(stableCases),core.catalogHash(allCases),
+  'R14.41 LAB firmware and Workbench catalog must have identical IDs');
+assert.equal(core.catalogHash([{id:'AA'}]),'FD815B47');
+
 const alreadyTransmitted=[
   {id:fullPlan[0].id,emission:'ok'},
   {id:fullPlan[1].id,emission:'pending'},
@@ -94,8 +150,13 @@ trial.window='complete';trial.observed='FLOCK';trial.latency_ms='600';
 assert.equal(core.status(trial,catalog),'TP');
 assert.equal(core.applyEnd(trial,{...sample,event:'END',id:'OUI-DJI-04A85A'}),false);
 const wrong={...trial,observed:'DRONE',latency_ms:''};
-const fn={...trial,observed:'NONE',latency_ms:''};
-const goodNone={...trial,id:'BLE-NEG-DRONE-UUID',observed:'NONE',latency_ms:''};
+const fn={...trial,observed:'NONE',latency_ms:'',notes:goodNegativeEvidence()};
+function goodNegativeEvidence(){return 'SCAN-VERIFIED: complete uninterrupted receiver scanning verified independently';}
+const goodNone={...trial,id:'BLE-NEG-DRONE-UUID',observed:'NONE',latency_ms:'',
+  notes:'SCAN-VERIFIED: receiver scan continuity independently checked for the full listening window'};
+const unsupportedNone={...goodNone,notes:'Receiver LOG had no matching entry'};
+assert.equal(core.status(unsupportedNone,catalog),'UNTESTED');
+assert.match(core.pendingReason(unsupportedNone,catalog),/SCAN-VERIFIED/);
 const badNone={...goodNone,observed:'DRONE'};
 assert.equal(core.status(wrong,catalog),'WRONG');
 assert.equal(core.status(fn,catalog),'FN');
@@ -132,6 +193,10 @@ assert.equal(parsed[0].id,'BLE-FLOCK-MFG');
 assert.equal(parsed[1].observed,'NONE');
 assert.throws(()=>core.parseCsv('bad,header\n1,2\n'),/Missing CSV column/);
 assert.throws(()=>core.parseCsv(csv.replace('emission','oops')),/Missing CSV column/);
+assert.throws(()=>core.parseCsv(csv.replace('emission,','emission,emission,')),
+  /Duplicate CSV column|CSV field count/,'duplicate evidence columns are not valid');
+assert.throws(()=>core.parseCsv(csv.replace('BLE-FLOCK-MFG','"BLE-FLOCK-MFG"FAKE')),
+  /Invalid text after quoted CSV field/,'trailing text after quoted evidence must fail');
 // Actual SquachWatch master LOG command response, not arbitrary debug-text guesses.
 assert.equal(core.parseWatchLogCount('[log] 2 rows, newest first'),2);
 assert.equal(core.parseWatchLogCount('[log] 0 rows, newest first'),0);
@@ -262,7 +327,7 @@ for(const required of [
   'onWatchSnapshot(','startWatchPolling()',
   'core.signalName(','core.batchPlan(','onBatchTruth(','startBatchStep()',
   'endBatch(','batchDuration','batchGap','batchScope',
-  "sendReceiver('LOG')",'if(t.emission===\'ok\')finishAutoMatch(t)']){
+  "sendReceiver('LOG',function()",'if(t.emission===\'ok\')finishAutoMatch(t)']){
   assert.ok(app.toLowerCase().includes(required.toLowerCase()),'missing: '+required);
 }
 assert.ok(app.includes('var receiverWrites=Promise.resolve()'),
@@ -277,8 +342,11 @@ assert.ok(app.includes('batch.current.noBaseline=true'),
   'every unverified batch case must contribute to unverified count');
 assert.ok(!app.includes('LOG unavailable after automatic mirror pause. Check receiver USB'),
   'old generic blocking message must be removed');
-assert.ok(app.includes("if(!(await sendReceiver('LOG')))"),
-  'automatic receiver polling must use the queued serial LOG path');
+assert.ok(app.includes("void sendReceiver('LOG',function(){") &&
+  app.includes("if(!d.parser.start(requestedAt))return false;") &&
+  app.includes("if(d.pending!==pending||d.port!==port||d.session!==session||") &&
+  app.includes("return pending.promise;"),
+  'LOG parser must start at the queued write, and the caller must receive its bounded pending promise');
 assert.ok(!app.includes('RUN not sent.'),'receiver LOG timeout must not suppress a user RUN');
 assert.ok(app.includes("if(!baseline){\n          autoStatus("),
   'missing receiver baseline should downgrade automatic scoring, not prevent RUN');
@@ -286,9 +354,29 @@ assert.ok(app.includes("endBatch('AUTOMATION HALTED at case '"),
   'unconfirmed transmitter attempts must HALT with a resumable checkpoint');
 assert.ok(app.includes("This signal is NOT counted as complete"),
   'failed attempts must not increment the completed counter');
+assert.ok(app.includes("if((batch.active||preparingBatch)&&!fromBatch)return"),
+  'a manual RUN must not race a batch still preparing receiver/emitter preflight');
+assert.ok(app.includes("footerCount!==null") && app.includes("footerHash"),
+  'new emitter LIST streams must verify count and hash before authorizing RF');
+assert.ok(app.includes("await sendEmitter('BUILD')") &&
+  app.includes("await sendEmitter('CATALOG')"),
+  'connected emitter must expose build and catalog identity when available');
+assert.ok(app.includes("Emitter SHA does not match connected firmware"),
+  'do not start a batch when connected source SHA contradicts the user entry');
+assert.ok(app.includes("Receiver LOG baseline late; retrying once") &&
+  app.includes("baseline=await requestWatchSnapshot()"),
+  'batch must retry an unavailable receiver LOG baseline once without inventing a hit');
+assert.ok(app.includes("USB LOG snapshots during run"),
+  'unverified trial records should preserve receiver LOG transport diagnostics');
+assert.ok(app.includes("probeEmitterCatalog()") && app.includes("sendEmitter('LIST')"),
+  'batch and individual tests must check actual transmitter capabilities');
+assert.ok(app.includes("core.receiverRetestPlan(cases,trials,{receiver:ui.receiverBoard.value"),
+  'operator must be able to retest emission-successful but unverified receiver cases with board-specific provenance');
+assert.ok(app.includes("receiver:old.receiver||ui.receiverBoard.value"),
+  'manual edits must not relabel imported hardware evidence');
 assert.ok(app.includes("core.remainingEmitterPlan(cases,trials)"),
   'remaining-run UI must use successful TRUTH END records from trial ledger');
-assert.ok(app.includes("if(ui.batchScope.value==='missing' && !trials.length)"),
+assert.ok(app.includes("if((ui.batchScope.value==='missing'||ui.batchScope.value==='unverified') && !trials.length)"),
   'remaining-run UI must require a prior ledger import');
 const html=fs.readFileSync('workbench/index.html','utf8');
 assert.match(html,/id="applyShas"/);
@@ -301,11 +389,19 @@ assert.match(html,/FREENOVE-S3-3\.5/);
 assert.match(html,/id="receiverLibrary"/);
 assert.match(html,/369 cases/);
 assert.match(html,/Remaining \(not END ok in imported\/current trial ledger\)/);
+assert.match(html,/Retest receiver-unverified/);
 assert.match(app,/fork_expectations\.json/);
 assert.match(app,/FREENOVE-S3-3\.5/);
 assert.match(app,/cases\.length===369/);
 assert.match(app,/ui\.receiverBoard\.value==='FREENOVE-S3-3\.5'\?'115200':'2000000'/);
 
+assert.match(html,/id="caseSearch"[^>]*type="search"/);
+assert.match(html,/id="caseSearchClear"/);
+assert.match(html,/id="caseSearchStatus"[^>]*role="status"/);
+assert.match(app,/core\.searchCases\(cases,query\)/);
+assert.match(app,/if\(ui\.caseSearch\.value\)\{ui\.caseSearch\.value='';renderCaseOptions\(\);\}/);
+assert.match(app,/ui\.caseSearch\.addEventListener\('input'/);
+assert.match(app,/ui\.caseSearchClear\.addEventListener\('click'/);
 assert.match(html,/id="emitConnect"/);
 assert.match(html,/id="observed"/);
 assert.match(html,/id="trialRows"/);

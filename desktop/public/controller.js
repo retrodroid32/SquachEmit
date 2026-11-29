@@ -21,12 +21,17 @@
   const names={receiver:'SquachWatch',emitter:'SquachEmit'};
   const terminals={receiver:'',emitter:''};
   const local={model:null,catalog:native.prepare([]),receivedAt:0};
-  const receiverUi={enabled:false,ready:false,lastAt:0,screen:null};
+  const watchV2=window.SQEWatchNativeV2;
+  const receiverUi={enabled:false,ready:false,lastAt:0,screen:null,version:0,
+    decoder:watchV2?watchV2.create():null,lastQueryAt:0,lastQueryKind:-1,
+    handshake:null,session:0};
   const watchScreenNames=['BOOT','MAIN','ALERT','LOG','SETTINGS','DIARY','OUTFIT','SCAN','WATCH ALERT','DIAGNOSTICS','HUNT','COLOR CHECK','DETECTION FILTER','OUTFIT UNLOCK','POLICIES','POWER SAVER','PHONE','MESH MENU','MESH WARNING','MESH PHRASE','MESH COMPOSE','BEACON WARNING','SECURITY','LOCKED','PIN ENTRY','SQUAD','UPDATE','WIFI PASSWORD','STATUS LIGHT','NUDGE','SQUAD UPDATE','INVITE','DESK','WIFI NETWORKS','WIFI ADD','SYSTEM PROPERTIES','BINGO','DEX','ALERT RULES','WATCH LIST','HUNT LIST','SD FILES'];
   const mirrors={};
   for(const role of ['receiver','emitter']){
     mirrors[role]={active:false,waiting:false,lastFrame:false,lastFrameSequence:0,failures:0,
       assembler:new codec.MirrorAssembler(),timeout:null,next:null,handshake:null,animation:null,ready:false,
+      frameStartedAt:0,lastRowAt:0,progressRows:0,session:0,sequenceAck:false,
+      stopUnconfirmed:false,stopPending:false,
       touchDown:false,touchAt:0,touchTimer:null,pendingUp:null,lastPoint:{x:0,y:0},
       lastMove:0};
   }
@@ -97,6 +102,17 @@
     '<div class="dc-footnote"><b>NATIVE SQUACHEMIT UI.</b> The right-side interface is drawn on the PC from real hardware state, not captured LCD pixels. Procedural artwork and font fidelity require device testing. SquachWatch receiver mirroring remains optional and separate.</div>';
   function info(role,message){get('dc-feedback-'+role).textContent=message;}
   function mirrorNote(role,message){get('dc-frame-'+role).textContent=message;}
+  function cancelReceiverUiHandshake(){
+    if(receiverUi.handshake!==null)clearTimeout(receiverUi.handshake);
+    receiverUi.handshake=null;
+  }
+  function resetReceiverUiSession(){
+    cancelReceiverUiHandshake();
+    ++receiverUi.session;
+    receiverUi.enabled=false;receiverUi.ready=false;receiverUi.version=0;
+    receiverUi.lastAt=0;receiverUi.lastQueryAt=0;receiverUi.lastQueryKind=-1;
+    if(receiverUi.decoder)receiverUi.decoder.reset();
+  }
   function cancelFrameTimers(role){
     const s=mirrors[role];
     if(s.timeout!==null)clearTimeout(s.timeout);
@@ -108,7 +124,9 @@
   function resetRole(role){
     const s=mirrors[role];
     cancelFrameTimers(role);
+    ++s.session;
     s.active=false;s.waiting=false;s.ready=false;s.failures=0;
+    s.frameStartedAt=0;s.lastRowAt=0;s.progressRows=0;s.sequenceAck=false;
     s.lastFrame=false;s.lastFrameSequence=0;
     s.assembler.reset();
     if(role==='emitter'){local.model=null;local.receivedAt=0;}
@@ -120,18 +138,40 @@
     s.touchTimer=null;s.pendingUp=null;s.touchDown=false;
   }
   async function stopMirror(role,send){
-    const s=mirrors[role],was=s.active;
-    const connected=isConnected(role,api.getState());
-    // Deliver an explicit UP before switching off or disconnecting. A lost
-    // pointer capture must not leave the physical device pressed.
-    if(send&&was&&connected&&(s.touchDown||s.pendingUp!==null))
-      await api.send(role,(role==='emitter'?'UI TOUCH ':'MIRROR TOUCH ')+s.lastPoint.x+' '+s.lastPoint.y+' UP');
-    resetRole(role);
-    if(send&&was&&connected){
-      const ok=await api.send(role,role==='emitter'?'UI OFF':'MIRROR OFF');
-      mirrorNote(role,ok?'USB mirror stopped. LCD view disconnected.':
-        'USB mirror stop was not acknowledged; view is disconnected.');
-    }else mirrorNote(role,'USB mirror offline. Connect to show real LCD pixels.');
+    const s=mirrors[role];
+    // A second UI start/stop must never bypass a MIRROR OFF still queued on
+    // the USB serial writer. Treat the entire async teardown as exclusive.
+    if(role==='receiver'&&s.stopPending)return false;
+    const was=s.active,connected=isConnected(role,api.getState());
+    const stopping=role==='receiver'&&send&&was&&connected;
+    if(stopping)s.stopPending=true;
+    try{
+      // Deliver an explicit UP before switching off or disconnecting. A lost
+      // pointer capture must not leave the physical device pressed.
+      if(send&&was&&connected&&(s.touchDown||s.pendingUp!==null))
+        await api.send(role,(role==='emitter'?'UI TOUCH ':'MIRROR TOUCH ')+s.lastPoint.x+' '+s.lastPoint.y+' UP');
+      resetRole(role);
+      if(send&&was&&connected){
+        let ok=false;
+        try{ok=!!(await api.send(role,role==='emitter'?'UI OFF':'MIRROR OFF'));}
+        catch(_){ok=false;}
+        // A failed MIRROR OFF leaves the receiver stream state unknown.
+        // Keep it quarantined until a genuine USB disconnect.
+        if(role==='receiver')s.stopUnconfirmed=!ok;
+        mirrorNote(role,ok?'USB mirror stopped. LCD view disconnected.':
+          'USB mirror stop was not acknowledged; reconnect USB before switching views.');
+        return ok;
+      }
+      mirrorNote(role,'USB mirror offline. Connect to show real LCD pixels.');
+      return !was||!connected;
+    }catch(_){
+      if(stopping)s.stopUnconfirmed=true;
+      resetRole(role);
+      mirrorNote(role,'USB mirror stop failed; reconnect USB before switching views.');
+      return false;
+    }finally{
+      if(stopping)s.stopPending=false;
+    }
   }
   function drawRealFrame(role,frame){
     const canvas=get('dc-canvas-'+role);
@@ -159,22 +199,33 @@
     const s=mirrors[role],state=api.getState();
     if(!s.active||!s.ready||s.waiting||!isConnected(role,state)||
        (role==='receiver'&&state.testActive))return;
-    s.waiting=true;
-    // Firmware sends a full keyframe unless it recognizes the last complete
-    // screen the PC actually accepted. A dropped frame can never corrupt
-    // a later delta. SquachWatch's existing firmware retains FRAME syntax.
-    const request=(role==='emitter'&&s.lastFrameSequence)?
+    s.waiting=true;s.frameStartedAt=Date.now();s.lastRowAt=s.frameStartedAt;s.progressRows=0;
+    const session=s.session;
+    // Backward compatibility: legacy receiver firmware accepts only bare
+    // MIRROR FRAME. Send an acknowledged baseline sequence only when its
+    // MIRROR READY capability explicitly includes SEQBASE.
+    const request=s.sequenceAck&&s.lastFrameSequence?
       'MIRROR FRAME '+s.lastFrameSequence:'MIRROR FRAME';
     const ok=await api.send(role,request);
+    if(!s.active||!s.waiting||s.session!==session)return;
     if(!ok){
       s.waiting=false;
       info(role,'Cannot request USB frame. Verify connection and LAB firmware.');
       return;
     }
-    if(!s.active)return;
-    s.timeout=setTimeout(()=>{
-      if(!s.active||!s.waiting)return;
+    const watchdog=()=>{
+      if(!s.active||!s.waiting||s.session!==session)return;
+      const now=Date.now(), absolute=now-s.frameStartedAt, idle=now-s.lastRowAt;
+      // Large authentic LCD keyframes take longer than one fixed timeout.
+      // Continue only while genuine row progress arrives, with a hard ceiling.
+      if(absolute<120000 && idle<30000){
+        s.timeout=setTimeout(watchdog,Math.max(1000,Math.min(5000,30000-idle)));
+        return;
+      }
       s.assembler.reset();s.waiting=false;s.failures++;
+      s.lastFrameSequence=0;s.lastFrame=false;
+      get('dc-canvas-'+role).hidden=true;
+      get('dc-placeholder-'+role).hidden=false;
       if(s.failures>=3){
         info(role,'No complete LCD frame after three requests. Confirm firmware MIRROR support, '+
           'receiver PIN unlock, TFT framebuffer availability and serial baud.');
@@ -184,13 +235,26 @@
       mirrorNote(role,'No complete LCD pixels; retrying frame ('+
         s.failures+'/3). Check device mirror firmware and TFT readback.');
       s.next=setTimeout(()=>void requestMirrorFrame(role),700);
-    },role==='emitter'?(state.emitterBaud===115200?45000:16000):12000);
+    };
+    s.timeout=setTimeout(watchdog,5000);
   }
   async function startMirror(role){
+    if(role==='receiver'&&mirrors.receiver.stopPending){
+      info(role,'Receiver MIRROR OFF is still pending; do not switch USB modes yet.');
+      return;
+    }
+    if(role==='receiver'&&mirrors.receiver.stopUnconfirmed){
+      info(role,'MIRROR OFF was not confirmed. Reconnect SquachWatch USB before starting another view.');
+      return;
+    }
     if(role==='receiver'&&receiverUi.enabled){
       const ok=await api.send('receiver','UI OFF');
-      receiverUi.enabled=false;receiverUi.ready=false;
-      get('dc-receiver-ui').textContent=ok?'State telemetry stopped. Use Start live view for pixel capture.':'Native UI stop could not be confirmed.';
+      if(!ok){
+        info('receiver','Native UI OFF write failed: LCD mirroring cannot start until the receiver UI is stopped.');
+        return;
+      }
+      resetReceiverUiSession();
+      get('dc-receiver-ui').textContent='State telemetry stopped. Use Start live view for pixel capture.';
     }
     const state=api.getState();
     if(mirrors[role].active){
@@ -204,8 +268,10 @@
       }
       const s=mirrors.emitter;
       resetRole('emitter');s.active=true;
+      const session=s.session;
       info('emitter','Requesting real navigation state (not LCD pixels)…');
       const ok=await api.send('emitter','UI ON');
+      if(!s.active||s.session!==session)return;
       if(!ok){resetRole('emitter');info('emitter','UI ON failed.');return;}
       mirrorNote('emitter','Checking firmware UI STATE support at 115200 baud…');
       s.handshake=setTimeout(()=>{
@@ -236,8 +302,10 @@
     const s=mirrors[role];
     resetRole(role);
     s.active=true;
+    const session=s.session;
     info(role,'Enabling opt-in USB mirroring…');
     const ok=await api.send(role,'MIRROR ON');
+    if(!s.active||s.session!==session)return;
     if(!ok){resetRole(role);info(role,'MIRROR ON command rejected or unavailable.');return;}
     mirrorNote(role,'Waiting for MIRROR READY from '+names[role]+' firmware…');
     // A successful USB write is NOT an acknowledgment from the actual device.
@@ -259,12 +327,28 @@
   }
   function onMirror({role,line}){
     if(!mirrors[role])return;
-    const s=mirrors[role],result=s.assembler.feed(line);
+    const s=mirrors[role];
+    // After a timeout, pause, or stop, late USB bytes belong to an obsolete
+    // capture. Never publish or decode them as the next live screen.
+    if(/^MIRROR (?:BEGIN|DELTA|ROW|END|PROGRESS)(?: |$)/.test(line) &&
+       (!s.active||!s.ready||!s.waiting))return;
+    if(/^MIRROR INVALIDATE(?: |$)/.test(line)){
+      if(!s.active)return;
+      cancelFrameTimers(role);s.waiting=false;
+      s.assembler.invalidate();s.lastFrame=false;s.lastFrameSequence=0;
+      get('dc-canvas-'+role).hidden=true;
+      get('dc-placeholder-'+role).hidden=false;
+      mirrorNote(role,'Physical LCD changed — refreshing authentic baseline.');
+      if(s.ready)s.next=setTimeout(()=>void requestMirrorFrame(role),450);
+      return;
+    }
+    const result=s.assembler.feed(line);
     if(result.kind==='info'){
       if(/^MIRROR DIAG/.test(result.message)){
         mirrorNote(role,result.message);
         info(role,result.message);
       }else if(/^MIRROR READY\b/.test(result.message)&&s.active&&!s.ready){
+        s.sequenceAck=/\bSEQBASE\b/.test(result.message);
         s.ready=true;
         if(s.handshake!==null){clearTimeout(s.handshake);s.handshake=null;}
         mirrorNote(role,'Firmware acknowledged. Capturing authentic LCD pixels…');
@@ -273,7 +357,12 @@
       return;
     }
     if(result.kind==='error'){
+      if(!s.active)return; // Ignore unsolicited errors after stop/disconnect.
       cancelFrameTimers(role);s.waiting=false;s.failures++;
+      s.assembler.reset(); // Never apply deltas against an invalidated image.
+      s.lastFrameSequence=0;s.lastFrame=false;
+      get('dc-canvas-'+role).hidden=true;
+      get('dc-placeholder-'+role).hidden=false;
       info(role,result.message);
       if(/LCD_READ_UNAVAILABLE|LCD_NOT_READY|BAD_DISPLAY_SIZE/.test(result.message)){
         void stopMirror(role,true).then(()=>{
@@ -288,11 +377,25 @@
     }
     if(!s.active)return; // Never display unsolicited screen bytes.
     if(result.kind==='begin'){
+      s.progressRows=0;
+      if(!result.delta){
+        s.lastFrame=false;s.lastFrameSequence=0;
+        get('dc-canvas-'+role).hidden=true;
+        get('dc-placeholder-'+role).hidden=false;
+      }
       mirrorNote(role,'Receiving '+(result.delta?'changed rows from':'full')+
         ' physical LCD '+result.width+'×'+result.height+' '+result.format+'…');
       return;
     }
+    if(result.kind==='progress'){
+      if(result.rows>s.progressRows){
+        s.lastRowAt=Date.now();s.progressRows=result.rows;
+      }
+      return;
+    }
     if(result.kind==='row'){
+      s.lastRowAt=Date.now();
+      s.progressRows=Math.max(s.progressRows,result.rows);
       if(result.rows===result.total||result.rows%64===0){
         mirrorNote(role,'LCD capture '+result.rows+'/'+result.total+' rows…');
       }
@@ -300,6 +403,7 @@
     }
     if(result.kind==='frame'){
       cancelFrameTimers(role);s.waiting=false;s.failures=0;
+      s.frameStartedAt=0;s.lastRowAt=0;
       drawRealFrame(role,result.frame);
       // Continuous polling with device-side backpressure: changed-row
       // frames are much cheaper than full RGB565 screenshots.
@@ -310,9 +414,14 @@
     const yes=isConnected(role,state),el=get('dc-state-'+role);
     el.textContent=yes?'USB CONNECTED':'OFFLINE';
     el.classList.toggle('online',yes);
-    if(!yes&&mirrors[role].active){
+    if(!yes&&role==='receiver'&&(receiverUi.enabled||receiverUi.handshake!==null)){
+      resetReceiverUiSession();
+      get('dc-receiver-ui').textContent='Disconnected; native telemetry cleared.';
+    }
+    if(!yes&&(mirrors[role].active||mirrors[role].stopUnconfirmed)){
       resetRole(role);
-      mirrorNote(role,'USB disconnected — no live LCD image.');
+      mirrors[role].stopUnconfirmed=false;
+      mirrorNote(role,'USB disconnected — stale LCD state cleared.');
     }
     // Normal 115200 baud carries UI states; no forced 2Mbps handoff.
   }
@@ -438,18 +547,67 @@
       if(!state.receiverConnected||state.testActive){
         info(role,'Connect SquachWatch USB and stop active detection testing first.');return;
       }
-      if(mirrors.receiver.active)await stopMirror('receiver',true);
+      if(mirrors.receiver.stopPending){
+        info(role,'Receiver MIRROR OFF is still pending; do not start native UI yet.');
+        return;
+      }
+      if(mirrors.receiver.stopUnconfirmed){
+        info(role,'MIRROR OFF was not confirmed. Reconnect SquachWatch USB before enabling native UI.');
+        return;
+      }
+      if(receiverUi.enabled){
+        info(role,'Receiver native UI is already starting or active.');return;
+      }
+      if(mirrors.receiver.active){
+        const stopped=await stopMirror('receiver',true);
+        if(!stopped){
+          info(role,'MIRROR OFF write failed. Reconnect SquachWatch USB before enabling native UI; independent LOG evidence may be unavailable.');
+          return;
+        }
+        if(!api.getState().receiverConnected||api.getState().testActive)return;
+      }
+      resetReceiverUiSession();
+      const token=receiverUi.session;
+      receiverUi.enabled=true;receiverUi.ready=false;
+      get('dc-receiver-ui').textContent='Probing SquachWatch native UI protocol…';
+      // Enable host receive before sending UI ON, so a fast READY cannot
+      // arrive between a successful USB write and local state registration.
+      // Older v1 firmware may reject HELLO but still accept UI ON.
+      await api.send('receiver','UI HELLO');
+      if(token!==receiverUi.session||!receiverUi.enabled)return;
       const ok=await api.send('receiver','UI ON');
-      if(!ok){info(role,'Native UI probe could not be sent; verify firmware and baud.');return;}
-      receiverUi.enabled=true;receiverUi.ready=false;receiverUi.lastAt=0;
+      if(token!==receiverUi.session||!receiverUi.enabled)return;
+      if(!ok){
+        resetReceiverUiSession();
+        info(role,'Native UI ON write failed; structured LOG polling restored.');
+        return;
+      }
       get('dc-receiver-ui').textContent='Waiting for UI READY from SquachWatch LAB firmware…';
       info(role,'Native protocol probe sent. Pixel mirror remains available separately.');
+      if(receiverUi.ready)return;
+      receiverUi.handshake=setTimeout(()=>{
+        receiverUi.handshake=null;
+        if(token!==receiverUi.session||!receiverUi.enabled||receiverUi.ready)return;
+        // Do not silently leave receiver LOG polling disabled forever if
+        // incompatible firmware never acknowledges native UI ON.
+        void api.send('receiver','UI OFF').then(stopped=>{
+          if(token!==receiverUi.session||!receiverUi.enabled||receiverUi.ready)return;
+          if(stopped)resetReceiverUiSession();
+          const message=stopped?
+            'No SquachWatch UI READY within 6 seconds. Native probe stopped; LOG polling restored.':
+            'No SquachWatch UI READY. UI OFF write failed: reconnect receiver USB before scoring LOG.';
+          get('dc-receiver-ui').textContent=message;
+          info(role,message);
+        });
+      },6000);
       return;
     }
     if(role==='receiver'&&action==='receiver-ui-off'){
       const ok=await api.send('receiver','UI OFF');
-      receiverUi.enabled=false;receiverUi.ready=false;
-      get('dc-receiver-ui').textContent=ok?'Native UI telemetry stopped. Start live view for LCD pixels.':'UI OFF unavailable or receiver offline.';
+      if(ok)resetReceiverUiSession();
+      get('dc-receiver-ui').textContent=ok?
+        'Native UI telemetry stopped. Start live view for LCD pixels.':
+        'UI OFF write failed. Reconnect the receiver USB before RF scoring.';
       return;
     }
     if(action==='mirror-on'){await startMirror(role);return;}
@@ -666,7 +824,45 @@
   // PR #233 is metadata-only: do not fabricate SquachWatch LCD pixels.
   function onReceiverUi({role,line}){
     if(role!=='receiver'||!receiverUi.enabled)return;
+    if(receiverUi.decoder&&line==='UI READY 2 SQUACHWATCH TOUCH PARTIAL'){
+      cancelReceiverUiHandshake();
+      receiverUi.version=2;receiverUi.ready=true;receiverUi.decoder.reset();
+      get('dc-receiver-ui').textContent='SquachWatch v2 partial telemetry ready. Authentic pixel MIRROR remains primary.';
+      void api.send('receiver','UI GET');return;
+    }
+    if(receiverUi.decoder&&receiverUi.version===2){
+      const result=receiverUi.decoder.feed(line);
+      if(result.kind==='error'){
+        get('dc-receiver-ui').textContent='SquachWatch v2 rejected incomplete telemetry: '+result.reason;
+        return;
+      }
+      if(result.kind==='state'||result.kind==='counts'||result.kind==='list'){
+        const snap=receiverUi.decoder.snapshot(),state=snap.state;
+        if(!state)return;
+        receiverUi.screen=state.screen;receiverUi.lastAt=Date.now();
+        if(result.kind==='state'&&(state.kind===1||state.kind===2)){
+          const now=Date.now();
+          if(state.kind!==receiverUi.lastQueryKind||now-receiverUi.lastQueryAt>=1500){
+            receiverUi.lastQueryKind=state.kind;receiverUi.lastQueryAt=now;
+            void api.send('receiver',state.kind===1?'UI COUNTS':'UI LIST 0 6');
+          }
+        }
+        const summary=state.kind===1&&snap.counts?
+          snap.counts.map(c=>c.label+': '+c.fresh+'/'+c.total).join(' · '):
+          state.kind===2?'Verified RAM rows: '+snap.rows.length+
+            (state.privacy?' · privacy enabled':
+              snap.rows.slice(0,4).map(r=>' · '+r.mac+' '+r.rssi+'dBm').join('')):
+          'No structured content for this screen';
+        get('dc-receiver-ui').textContent='PARTIAL v2 TELEMETRY · '+
+          (watchScreenNames[state.screen]||'SCREEN '+state.screen)+
+          ' · '+(state.privacy?'PRIVACY ON · ':'')+summary+
+          ' · not LCD pixels; use Start live view for authentic display.';
+      }
+      return;
+    }
     if(line==='UI READY 1 SQUACHWATCH TOUCH STATE'){
+      cancelReceiverUiHandshake();
+      receiverUi.version=1;
       receiverUi.ready=true;
       get('dc-receiver-ui').textContent='SquachWatch native UI protocol ready. Waiting for UI STATE…';
       void api.send('receiver','UI GET');return;
@@ -691,6 +887,12 @@
     // The detection runner owns the serial MIRROR OFF. Hide authentic pixels
     // immediately and cancel outstanding frame timers; don't send it twice.
     resetRole('receiver');
+    // Workbench owns UI OFF while restoring independent LOG evidence.
+    // Clear the host's native-session state without issuing a duplicate OFF.
+    if(receiverUi.enabled){
+      resetReceiverUiSession();
+      get('dc-receiver-ui').textContent='Native telemetry paused for independent LOG capture.';
+    }
     mirrorNote('receiver',detail.reason||
       'Receiver LCD paused to collect exact-MAC LOG evidence. Restore after testing.');
     info('receiver','Receiver mirroring paused automatically. '+ 
