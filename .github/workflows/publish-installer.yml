@@ -14,6 +14,7 @@ on:
   workflow_run:
     workflows: ['SquachEmit CI']
     types: [completed]
+    branches: [main, 'lab/**', 'feature/**']
   workflow_dispatch:
 
 permissions:
@@ -22,17 +23,18 @@ permissions:
   pages: write
   id-token: write
 
-concurrency:
-  group: squachemit-pages
-  cancel-in-progress: true
-
 jobs:
   publish:
     # Only allow successful CI from this same repository, never a fork.
     if: >-
       github.event_name != 'workflow_run' ||
       (github.event.workflow_run.conclusion == 'success' &&
-       github.event.workflow_run.head_repository.full_name == github.repository)
+       github.event.workflow_run.head_repository.full_name == github.repository &&
+       github.event.workflow_run.event == 'push')
+    # Never interrupt a deployment with an unrelated CI completion.
+    concurrency:
+      group: squachemit-pages
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     environment:
       name: github-pages
@@ -137,6 +139,16 @@ jobs:
           PY
       - name: Build same-origin manifests and SHA256 catalog
         run: python tools/build_installer_site.py --sources _incoming/sources.json --output _site
+      - name: Verify staged public Workbench matches approved main
+        run: |
+          set -euo pipefail
+          for file in index.html app.js core.js style.css runner-v2.js; do
+            cmp "workbench/$file" "_site/workbench/$file"
+          done
+          grep -F 'id="caseSearch"' _site/workbench/index.html
+          grep -F 'core.searchCases(cases,query)' _site/workbench/app.js
+          node tests/verify_workbench.cjs
+          printf '%s\n' "$(git rev-parse HEAD)" > _site/workbench/source-commit.txt
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:
