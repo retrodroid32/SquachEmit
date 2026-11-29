@@ -27,6 +27,27 @@ assert.match(names.get('BLE-META-LUXOTTICA'),/^Luxottica \/ Ray-Ban —/);
 assert.match(names.get('OUI-AUTEL-18D7936'),/^Autel Intelligent/);
 assert.match(names.get('BLE-NEG-FLIP-MFG'),/^Flipper Zero —/);
 assert.throws(()=>core.signalName({id:'BLE-UNKNOWN-NEW',description:'x'}),/No device name/);
+// Manual scenario browsing must sort by visible device name (not case ID),
+ // and search by human-readable name, exact ID, description and receiver label.
+const alphabetic=core.searchCases(allCases,'');
+assert.equal(alphabetic.length,369,'alphabetical browsing must retain all RF cases');
+for(let i=1;i<alphabetic.length;i++){
+  const left=core.signalName(alphabetic[i-1]),right=core.signalName(alphabetic[i]);
+  assert.ok(left.localeCompare(right)<=0,'out-of-order scenario: '+left+' / '+right);
+}
+assert.ok(core.searchCases(allCases,'flock supplier').some(c=>c.id==='BLE-FLOCK-MFG'),
+  'search must find the human-facing device name/description');
+assert.ok(core.searchCases(allCases,'wifi axon').some(c=>c.id==='WIFI-AXON-AB4'),
+  'space-separated search terms may match across carrier and device name');
+assert.deepEqual(core.searchCases(allCases,'WIFI-AXON-AB4').map(c=>c.id),['WIFI-AXON-AB4'],
+  'search must find exact scenario IDs');
+assert.ok(core.searchCases(allCases,'negative OpenDroneID').some(c=>c.id==='BLE-NEG-DRONE-UUID'),
+  'search must find negative-control descriptions');
+assert.ok(core.searchCases(allCases,'SKIMMER').length>0,
+  'search must match expected receiver category');
+assert.equal(core.searchCases(allCases,'no-such-squachemit-case').length,0,
+  'unknown query must not fabricate a matching scenario');
+assert.equal(allCases.length,369,'search must not mutate source catalog');
 const forkProfile=JSON.parse(fs.readFileSync('workbench/fork_expectations.json','utf8'));
 const upstreamCases=core.receiverCatalog(allCases,'upstream',forkProfile);
 const forkCases=core.receiverCatalog(allCases,'fork',forkProfile);
@@ -374,6 +395,13 @@ assert.match(app,/FREENOVE-S3-3\.5/);
 assert.match(app,/cases\.length===369/);
 assert.match(app,/ui\.receiverBoard\.value==='FREENOVE-S3-3\.5'\?'115200':'2000000'/);
 
+assert.match(html,/id="caseSearch"[^>]*type="search"/);
+assert.match(html,/id="caseSearchClear"/);
+assert.match(html,/id="caseSearchStatus"[^>]*role="status"/);
+assert.match(app,/core\.searchCases\(cases,query\)/);
+assert.match(app,/if\(ui\.caseSearch\.value\)\{ui\.caseSearch\.value='';renderCaseOptions\(\);\}/);
+assert.match(app,/ui\.caseSearch\.addEventListener\('input'/);
+assert.match(app,/ui\.caseSearchClear\.addEventListener\('click'/);
 assert.match(html,/id="emitConnect"/);
 assert.match(html,/id="observed"/);
 assert.match(html,/id="trialRows"/);
