@@ -12,7 +12,8 @@
   var ids=['securityNotice','scoredCount','pendingCount','recall','precision','latency',
     'runId','receiverBoard','receiverLibrary','receiverSha','emitterSha','applyShas','shaNotice',
     'emitState','emitConnect',
-    'emitDisconnect','caseSelect','caseDetails','duration','authorization','runCase',
+    'emitDisconnect','caseSearch','caseSearchClear','caseSearchStatus',
+    'caseSelect','caseDetails','duration','authorization','runCase',
     'stopCase','runFeedback','emitLog','recvState','recvConnect','recvDisconnect','receiverBaud',
     'recvLog','copyReceiver','autoLogState','autoDetectionFeed','pollNow',
     'trialSelect','trialDetails','emissionStatus','listenWindow',
@@ -70,6 +71,25 @@
   function option(value,label){var o=document.createElement('option');o.value=value;o.textContent=label;return o;}
   function formatPct(x){return x===null?'—':(x*100).toFixed(1)+'%';}
   function validSha(str){return /^[a-f0-9]{7,40}$/i.test(String(str||'').trim());}
+  // The full 369-case source stays untouched for catalog hashing, RF and batch
+  // operations. Only the visible manual selector is sorted/searched.
+  function renderCaseOptions(preferred){
+    var previous=preferred===undefined?ui.caseSelect.value:preferred;
+    var query=ui.caseSearch.value.trim();
+    var matches=core.searchCases(cases,query);
+    ui.caseSelect.replaceChildren(option('',matches.length?
+      'Choose a test case…':'No matching scenarios'));
+    matches.forEach(function(c){
+      ui.caseSelect.appendChild(option(c.id,core.signalName(c)+'  ['+c.id+']'));
+    });
+    if(matches.some(function(c){return c.id===previous;}))
+      ui.caseSelect.value=previous;
+    else if(query&&matches.length)ui.caseSelect.value=matches[0].id;
+    text('caseSearchStatus',matches.length+' of '+cases.length+
+      ' scenarios · A–Z by device name'+(query?' · filter active':''));
+    ui.caseSearchClear.disabled=batch.active||preparingBatch||!ui.caseSearch.value;
+    chooseCase();
+  }
   function chooseCase(){
     var c=catalog[ui.caseSelect.value];
     if(!c){text('caseDetails','Select a catalog case to inspect its expected classification.');}
@@ -219,9 +239,10 @@
     ui.batchPause.disabled=!batch.active;
     ui.batchPause.textContent=batch.paused?'Resume automation':batch.pauseRequested?'Pause requested…':'Pause after current case';
     ui.batchRestore.disabled=batch.active||preparingBatch||!ready||!readBatchCheckpoint();
-    ['batchScope','batchDuration','batchGap','caseSelect','duration'].forEach(function(id){
+    ['batchScope','batchDuration','batchGap','caseSelect','duration','caseSearch'].forEach(function(id){
       ui[id].disabled=batch.active;
     });
+    ui.caseSearchClear.disabled=batch.active||preparingBatch||!ui.caseSearch.value;
     ui.batchProgress.max=batch.queue.length||cases.length||369;
     ui.batchProgress.value=batch.completed;
     text('batchCount',batch.completed+' / '+(batch.queue.length||cases.length||369)+
@@ -578,6 +599,9 @@
       return;
     }
     var c=batch.queue[batch.index];
+    // Automation can select every case irrespective of an earlier manual
+    // search filter. Clear it once before stepping through the full queue.
+    if(ui.caseSearch.value){ui.caseSearch.value='';renderCaseOptions();}
     batch.current={id:c.id,seq:null,begun:false,finished:false,noBaseline:false};
     saveBatchCheckpoint();
     ui.caseSelect.value=c.id;ui.duration.value=String(batch.duration);
@@ -1267,10 +1291,7 @@
       baseCases=data;
       applyReceiverLibrary();
       desktopEvent('catalog',{cases:cases});
-      ui.caseSelect.replaceChildren(option('','Choose a test case…'));
-      cases.forEach(function(c){
-        ui.caseSelect.appendChild(option(c.id,core.signalName(c)+'  ['+c.id+']'));
-      });
+      renderCaseOptions();
       var values=Array.from(new Set(cases.map(function(c){return c.expected;})
         .concat(['NONE','ALPR','CAMERA','DEAUTH','EVILTWIN','RING','AXON']))).sort();
       ui.observed.replaceChildren(option('','Not evaluated'));
@@ -1280,6 +1301,9 @@
     }catch(e){
       notice('Catalog could not load: '+e.message+'. Run the published workbench site or the build-installer static output.',true);
       ui.caseSelect.replaceChildren(option('','Case catalog unavailable'));
+      ui.caseSearch.disabled=true;
+      ui.caseSearchClear.disabled=true;
+      text('caseSearchStatus','Scenario search unavailable until catalog loads.');
     }
   }
   function applySessionShas(){
@@ -1337,12 +1361,8 @@
     if(!baseCases.length || !forkProfile)return;
     var old=ui.caseSelect.value;
     applyReceiverLibrary();
-    ui.caseSelect.replaceChildren(option('','Choose a test case…'));
-    cases.forEach(function(c){
-      ui.caseSelect.appendChild(option(c.id,core.signalName(c)+'  ['+c.id+']'));
-    });
-    if(catalog[old])ui.caseSelect.value=old;
-    chooseCase();redrawTrials();updateBatchUi();
+    renderCaseOptions(old);
+    redrawTrials();updateBatchUi();
     notice('Receiver expectations set to '+ui.receiverLibrary.value+
       '. Transmitted RF patterns and case IDs are unchanged.',false);
   });
@@ -1360,6 +1380,12 @@
     });
   });
   ui.caseSelect.addEventListener('change',chooseCase);
+  ui.caseSearch.addEventListener('input',function(){renderCaseOptions();});
+  ui.caseSearchClear.addEventListener('click',function(){
+    ui.caseSearch.value='';
+    renderCaseOptions();
+    ui.caseSearch.focus();
+  });
   ui.authorization.addEventListener('change',updateButtons);
   ui.duration.addEventListener('input',updateButtons);
   ui.emitConnect.addEventListener('click',function(){void connect('emitter');});
