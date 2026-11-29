@@ -395,6 +395,39 @@ assert.equal(earlyHit.window,'complete','verified hit before END must finalize o
 assert.equal(core.status(earlyHit,catalog),'TP');
 assert.match(earlyHit.notes,/AUTO SquachWatch LOG/);
 assert.match(app,/Application SHA-256 checksum detected/);
+// Exercise actual batch END settling with deterministic fake timers.
+const batchHandler=app.slice(app.indexOf('  function onBatchTruth('),app.indexOf('  async function startBatch('));
+function evidenceScenario(trial, retryIndex=-1, transmitterOnly=false){
+  const timers=[],advances=[];
+  const current={id:trial.id,seq:trial.seq,begun:true,finished:false};
+  const batch={active:true,current,index:0,evidenceRetryIndex:retryIndex,
+    receiverLogUnavailable:transmitterOnly,gap:3,endTimer:null};
+  const ctx={batch,core,catalog,trials:[trial],epoch:1,
+    devices:{emitter:{port:{}},receiver:{port:{}}},
+    ui:{authorization:{checked:true}},updateButtons(){},updateBatchUi(){},
+    advanceBatch(...args){advances.push(args)},startBatchStep(){},
+    setTimeout(fn){timers.push(fn);return timers.length},clearTimeout(){}};
+  vm.runInNewContext(batchHandler+'\nonBatchTruth({event:"END",id:batch.current.id,seq:batch.current.seq,status:"ok"});',ctx);
+  return {batch,timers,advances};
+}
+const incomplete={...earlyHit,_autoHit:null,_baseline:null,_logSnapshots:0,window:'',observed:''};
+const retry=evidenceScenario(incomplete);
+assert.equal(retry.advances.length,0,'wait for receiver evidence before advancing');
+retry.timers.shift()();
+assert.equal(retry.batch.evidenceRetryIndex,0,'transport failure schedules one retry');
+assert.equal(retry.batch.current,null);
+const exhausted=evidenceScenario(incomplete,0);
+exhausted.timers.shift()();
+assert.equal(exhausted.advances.length,1,'retry limit must advance without inventing a result');
+const silent=evidenceScenario({...incomplete,_baseline:{},_logSnapshots:2});
+silent.timers.shift()();
+assert.equal(silent.advances.length,1,'healthy silence stays untested, not endlessly retransmitted');
+const verified=evidenceScenario(earlyHit);
+assert.equal(verified.advances.length,1,'verified evidence needs no extra wait');
+assert.equal(verified.batch.current.verifiedReceiver,true);
+const emitOnly=evidenceScenario(incomplete,-1,true);
+assert.equal(emitOnly.advances.length,1,'explicit transmitter-only mode does not retry LOG');
+
 const html=fs.readFileSync('workbench/index.html','utf8');
 assert.match(html,/id="receiverSha" maxlength="128"/);
 assert.match(html,/id="emitterSha" maxlength="128"/);
