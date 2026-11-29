@@ -428,7 +428,83 @@ assert.equal(verified.batch.current.verifiedReceiver,true);
 const emitOnly=evidenceScenario(incomplete,-1,true);
 assert.equal(emitOnly.advances.length,1,'explicit transmitter-only mode does not retry LOG');
 
+// R14.56: exercise the real log renderer and retention, independently of
+// serial parsing. 369 incoming lines must schedule one view refresh.
+new vm.Script(app);
+const logCode=app.slice(app.indexOf('  var RAW_LOG_LIMIT='),app.indexOf('  function option('));
+function mockLogView(){
+  let value='',writes=0;
+  return {get textContent(){return value;},set textContent(v){writes++;value=v;},
+    get writes(){return writes;},scrollHeight:0,scrollTop:0,clientHeight:100};
+}
+const logViews={emitLog:mockLogView(),recvLog:mockLogView(),autoDetectionFeed:mockLogView()};
+const logTimers=[],serialEvents=[];
+const logCtx={ui:logViews,devices:{emitter:{},receiver:{autoLog:''}},
+  desktopEvent(type,data){serialEvents.push(data);},
+  setTimeout(fn,ms){logTimers.push({fn,ms});return logTimers.length;}};
+vm.runInNewContext(logCode,logCtx);
+for(let i=0;i<369;i++)logCtx.append('receiver','row '+i+'\n');
+assert.equal(serialEvents.length,369,'all serial events are emitted immediately');
+assert.equal(logTimers.length,1,'serial burst coalesces to one render');
+assert.equal(logTimers[0].ms,200);
+assert.equal(logViews.recvLog.writes,0);
+assert.match(logCtx.rawText(logCtx.devices.receiver,1000000),/row 368\n$/);
+logTimers.shift().fn();
+assert.equal(logViews.recvLog.writes,1);
+logCtx.liveLogsPaused=true;
+logCtx.append('receiver','paused line\n');
+assert.equal(logTimers.length,0);
+assert.match(logCtx.rawText(logCtx.devices.receiver,1000000),/paused line\n$/);
+assert.equal(logViews.recvLog.writes,1);
+logCtx.liveLogsPaused=false;logCtx.scheduleLogViews();logTimers.shift().fn();
+assert.equal(logViews.recvLog.writes,2);
+assert.match(logViews.recvLog.textContent,/paused line\n$/);
+logCtx.RAW_LOG_LIMIT=20;
+logCtx.append('emitter','0123456789\n');logCtx.append('emitter','abcdefghij\n');
+assert.equal(logCtx.rawText(logCtx.devices.emitter,20),'abcdefghij\n');
+assert.equal(logCtx.devices.emitter.raw.dropped,11);
+assert.equal(logCtx.rawText(logCtx.devices.emitter,4),'hij\n');
+assert.ok(app.includes('else onWatchLine(line.trim());'),'raw display throttle must not throttle parsing');
+assert.ok(app.includes('if(performance.now()-sliceStarted>=8)'),'serial read loop yields under load');
+// Test the actual ledger DOM reconciliation with a minimal DOM model.
+function mockNode(tag){
+  return {tag,children:[],parent:null,value:'',textContent:'',
+    get firstChild(){return this.children[0]||null;},
+    appendChild(n){n.parent=this;this.children.push(n);return n;},
+    replaceChildren(...ns){this.children=[];ns.forEach(n=>this.appendChild(n));},
+    replaceWith(n){const p=this.parent;const i=p.children.indexOf(this);assert.ok(i>=0);p.children[i]=n;n.parent=p;this.parent=null;},
+    addEventListener(){}};
+}
+const ledgerCtx={document:{createElement:mockNode},
+  ui:{trialRows:mockNode('tbody'),trialSelect:mockNode('select')},
+  trials:[],catalog:{A:{expected:'CAMERA'},B:{expected:'AXON'}},
+  core:{status:t=>t.result||'UNTESTED',pendingReason:t=>t.result?'':'waiting',signalName:c=>c.expected},
+  selectedTrial:-1,refreshMetric(){},updateButtons(){},selectTrial(){}};
+const optionCode=app.slice(app.indexOf('  function option('),app.indexOf('  function formatPct('));
+const ledgerCode=app.slice(app.indexOf('  function addCell('),app.indexOf('  function selectTrial('));
+vm.runInNewContext(optionCode+ledgerCode,ledgerCtx);
+ledgerCtx.redrawTrials();
+assert.equal(ledgerCtx.ui.trialRows.children.length,1);
+ledgerCtx.trials.push({id:'A'});
+ledgerCtx.selectedTrial=0;ledgerCtx.redrawTrials();
+const firstRow=ledgerCtx.ui.trialRows.children[0],firstOption=ledgerCtx.ui.trialSelect.children[1];
+ledgerCtx.trials.push({id:'B'});ledgerCtx.redrawTrials();
+assert.equal(ledgerCtx.ui.trialRows.children[0],firstRow,'BEGIN keeps old ledger row');
+assert.equal(ledgerCtx.ui.trialSelect.children[1],firstOption,'BEGIN keeps old option');
+const secondRow=ledgerCtx.ui.trialRows.children[1];
+ledgerCtx.trials[1].result='TP';ledgerCtx.trials[1].observed='AXON';ledgerCtx.redrawTrials();
+assert.equal(ledgerCtx.ui.trialRows.children[0],firstRow);
+assert.notEqual(ledgerCtx.ui.trialRows.children[1],secondRow,'changed evidence updates row');
+assert.equal(ledgerCtx.ui.trialSelect.value,'0','selection preserved');
+ledgerCtx.trials=[];ledgerCtx.selectedTrial=-1;ledgerCtx.redrawTrials();
+assert.equal(ledgerCtx.ui.trialRows.children.length,1,'clear restores empty row');
+assert.equal(ledgerCtx.ui.trialSelect.children.length,1);
+assert.ok(app.includes('!ready||!checkpointAvailable;'),'UI must not repeatedly deserialize localStorage');
+
 const html=fs.readFileSync('workbench/index.html','utf8');
+assert.match(html,/R14\.56 \/ 369/);
+assert.match(html,/id="pauseLiveLogs"/);
+assert.match(html,/id="exportRawLogs"/);
 assert.match(html,/id="receiverSha" maxlength="128"/);
 assert.match(html,/id="emitterSha" maxlength="128"/);
 assert.match(html,/Copy the installer COMMIT value, not SHA256/);
