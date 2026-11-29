@@ -1205,8 +1205,9 @@
             'its detection cannot be auto-scored without a fresh baseline.');
         }
       }else{
-        receiver.preRun=noBatchLog?{id:c.id,snapshot:null,expiresAt:Date.now()+5000}:null;
-        if(fromBatch&&noBatchLog && batch.current)batch.current.noBaseline=true;
+        receiver.preRun=noBatchLog?{id:c.id,snapshot:null,expiresAt:Date.now()+5000}:
+          {id:c.id,snapshot:null,expiresAt:Date.now()+5000};
+        if(fromBatch && batch.current)batch.current.noBaseline=true;
         if(receiver.port&&!receiverLogsReady)
           autoStatus('RUN permitted without verified LOG: receiver classification '+
             'remains UNTESTED without independent detection evidence.');
