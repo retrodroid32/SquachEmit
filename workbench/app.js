@@ -302,7 +302,7 @@
     for(var i=trials.length-1;i>=0;i--){
       var t=trials[i];
       if(t._epoch!==epoch || t._receiverSession!==d.session ||
-         !t._mac || t._autoHit || t._autoCandidate || t._manual ||
+         !t._mac || t._autoHit || t._manual ||
          t.emission==='failed')continue;
       if(t._endedAt && snapshot.requestedAt>t._endedAt+5000)continue;
       // A fresh pre-RUN baseline is mandatory for accuracy scoring, but
@@ -325,6 +325,11 @@
       }
       var verified=!!verifiedHit;
       if(verified){
+        // A provisional stale-MAC sighting is not terminal evidence. When a
+        // later LOG snapshot proves reacquisition (hit count rose relative
+        // to a valid pre-RUN baseline), upgrade this same trial to verified.
+        // Clear the provisional flag before finishAutoMatch() checks it.
+        t._autoCandidate=null;
         // Receiver evidence is reported to the *transmitter* handheld only
         // after exact-MAC fresh-baseline matching; UI labels it PC-reported.
         const classification=String(hit.observed||'UNKNOWN').toUpperCase()
@@ -340,6 +345,10 @@
           'Awaiting successful emitter END for scoring.';
         if(t.emission==='ok')finishAutoMatch(t);
       }else{
+        // Preserve the first provisional observation. Continue examining
+        // later snapshots for verified reacquisition instead of repeatedly
+        // overwriting the trial with the unchanged historical LOG row.
+        if(t._autoCandidate)continue;
         // This MAC was classified by the receiver, but without a baseline
         // it might predate RUN. Show ACTUAL without manufacturing a TP.
         t._autoCandidate=hit;
