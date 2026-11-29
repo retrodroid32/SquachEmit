@@ -378,7 +378,28 @@ assert.ok(app.includes("core.remainingEmitterPlan(cases,trials)"),
   'remaining-run UI must use successful TRUTH END records from trial ledger');
 assert.ok(app.includes("if((ui.batchScope.value==='missing'||ui.batchScope.value==='unverified') && !trials.length)"),
   'remaining-run UI must require a prior ledger import');
+// Execute the real END handler with a verified pre-END hit, rather than
+// testing only the core.applyEnd helper (which intentionally resets notes).
+const vm=require('node:vm');
+const handler=app.slice(app.indexOf('  function recordEmitter('),app.indexOf('  function consume('));
+const finalizer=app.slice(app.indexOf('  function logEvidenceSummary('),app.indexOf('  function onWatchSnapshot('));
+const earlyHit={id:'BLE-FLOCK-MFG',seq:5,_epoch:1,_startedAt:1000,
+  _autoHit:{mac:'02:00:00:00:00:01',observed:'FLOCK',rssi:-40,hits:1,finishedAt:1500},
+  receiver_sha:sha,emitter_sha:sha,emission:'pending',window:'',observed:'FLOCK',notes:'waiting'};
+const fakeContext={core:{...core,parseTruth:()=>({event:'END',id:earlyHit.id,seq:5,status:'ok',ms:2000})},
+  catalog,trials:[earlyHit],epoch:1,selectedTrial:0,devices:{receiver:{port:null}},
+  desktopEvent(){},cancelRunAck(){},runProgress(){},redrawTrials(){},selectTrial(){},
+  notice(){},onBatchTruth(){},matchedLog(){},transmitting:true};
+vm.runInNewContext(finalizer+handler+'\nrecordEmitter("END");',fakeContext);
+assert.equal(earlyHit.window,'complete','verified hit before END must finalize on END');
+assert.equal(core.status(earlyHit,catalog),'TP');
+assert.match(earlyHit.notes,/AUTO SquachWatch LOG/);
+assert.match(app,/Application SHA-256 checksum detected/);
 const html=fs.readFileSync('workbench/index.html','utf8');
+assert.match(html,/id="receiverSha" maxlength="128"/);
+assert.match(html,/id="emitterSha" maxlength="128"/);
+assert.match(html,/Copy the installer COMMIT value, not SHA256/);
+
 assert.match(html,/id="applyShas"/);
 assert.match(html,/id="shaNotice"/);
 assert.match(html,/id="runFeedback"/);
