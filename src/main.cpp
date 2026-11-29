@@ -10,6 +10,7 @@
 #include "rid_wifi_pack.h"
 #include "ap_mac_lifecycle.h"
 #include "identity.h"
+#include "repeat_wifi_ap_identity.h"
 #include "dji_oui_lab.h"
 #include "uav_vendor_oui_lab.h"
 #include "squach_v150_oui_lab.h"
@@ -110,6 +111,12 @@ static bool deriveIdentity(const Scenario* s, bool wifi, uint8_t out[6]) {
   if (wifi && SquachForkOuiLab::find(s->id)) {
     if (!SquachForkOuiLab::apply(s->id,out)) return false;
   }
+  // Fresh per-RUN SoftAP BSSID prevents stale SquachWatch LOG history from
+  // masquerading as (or obscuring) a new receiver detection. Preserve every
+  // source-pinned 24/28/36-bit vendor prefix and keep the same MAC across
+  // AP setup, readback verification and TRUTH BEGIN for this single RUN.
+  if (wifi && s->kind == Kind::WifiAp)
+    SquachRunMac::rotateWifiApSuffix(out,g_caseNumber);
   SquachIdentity::text(out, g_address);
   return true;
 }

@@ -3,52 +3,52 @@
   "scenario_count": 369,
   "firmware_sources": {
     "SquachEmit.ino": "90b4205813a2f7885bc1e12ce7431eebf7249f45",
-    "include": "bf3e4c11c6058d098b0053e4665ca56c9c3e72e7",
+    "include": "bbc2a4dc3151894dac347b062cdb4493d5d1f9ea",
     "lib": "bbb71a1b441d98f3ada5d709c4b67a1c3395d161",
     "platformio.ini": "c3ff3725248b4c67d60da6903982515031c501f6",
-    "src": "71906078df4d8d1e90e36be58fb59021f26ff5c9"
+    "src": "6a85bc0f6eb435608ae83ac66d52718cdd156606"
   },
   "builds": {
     "cyd32-st7798": {
-      "title": "SquachEmit v1.1.0 CYD 3.2 ST7798 R14.42 EVIDENCE + BUFFER SAFETY LAB — 369 RF Cases",
-      "version": "v1.1.0 R14.42 LAB · 369 cases",
-      "summary": "R14.42 LAB CYD 3.2 ST7798: retained all 369 synthetic BLE/Wi-Fi emissions and the source-authenticated USB CATALOG/BUILD protocol. Corrected CYD 3.2 speech-bubble wrapping to fit its 32-byte detail buffer; tightened Windows receiver evidence scoring, CSV validity and checkpoint recovery; added fork/upstream expected-label selection and Freenove support. Production RF, receiver scan-health, LCD mirroring and hardware operation remain unverified. SHA-256 multi-part firmware flashing.",
+      "title": "SquachEmit v1.1.0 CYD 3.2 ST7798 R14.54 UNIQUE WI-FI AP RUN IDENTITY LAB — 369 RF Cases",
+      "version": "v1.1.0 R14.54 LAB · 369 cases",
+      "summary": "R14.54 LAB CYD 3.2 ST7798: all 369 synthetic BLE/Wi-Fi test cases retained. Repeated Wi-Fi SoftAP runs receive a fresh temporary BSSID while the first 36 manufacturer prefix bits remain unchanged, so stale Freenove/SquachWatch LOG rows cannot be confused with a new AXON test. Source-authenticated USB BUILD/CATALOG and SHA-256 multi-part flashing remain required. Workbench alphabetical 369-case search and existing exact-MAC/fresh-baseline scoring are preserved. BLE, Wi-Fi Remote ID, real on-air vendor signature fidelity, LCD mirror accuracy and hardware acceptance are not newly verified.",
       "highlights": [
-        "369 selectable synthetic RF test cases, unchanged from R14.41 LAB baseline.",
-        "CYD 3.2 memory-safety correction: do not write 64 bytes into the 32-byte bubble detail buffer.",
-        "Explicit independent scan-window proof required before scoring receiver NONE; empty LOG never proves a negative.",
-        "Standalone scorer supports Freenove and 19 fork-only expected categories, independently of upstream v1.50.",
-        "Windows mirror session, stale-frame and capture-progress recovery hardened; desktop regression tests enabled.",
-        "BUILD source SHA and CATALOG/LIST_END fingerprints still required for USB source identity.",
-        "Physical RF fidelity, continuous scan health and exact hardware LCD accuracy require device validation."
+        "Fresh synthetic Wi-Fi SoftAP BSSID for each user-started RUN; preserves all 24-, 28- and 36-bit registered prefixes.",
+        "Stable on-air AP MAC throughout setup/readback and TRUTH BEGIN/END for each single transmission.",
+        "Stale AXON exact-MAC receiver LOG evidence is no longer reused across consecutive Wi-Fi AP runs.",
+        "No changes to BLE/Remote ID identities or the reviewed 369 test-case catalog and firmware fingerprints.",
+        "Workbench supports alphabetical case names and search while retaining independent exact-MAC evidence scoring.",
+        "BUILD source SHA and CATALOG/LIST_END count/hash required; SHA-256 multi-part firmware integrity enforced.",
+        "Hardware AXON repeat tests, BLE/Wi-Fi RF reliability, continuous scan health and LCD pixel mirroring remain pending."
       ]
     },
     "c5-waveshare-28": {
-      "title": "SquachEmit v1.1.0 Waveshare C5 2.8 R14.42 EVIDENCE + BUFFER SAFETY LAB — 369 RF Cases",
-      "version": "v1.1.0 R14.42 LAB · 369 cases",
-      "summary": "R14.42 LAB Waveshare C5 2.8: retained all 369 synthetic BLE/Wi-Fi emissions and the source-authenticated USB CATALOG/BUILD protocol. Corrected CYD 3.2 speech-bubble wrapping to fit its 32-byte detail buffer; tightened Windows receiver evidence scoring, CSV validity and checkpoint recovery; added fork/upstream expected-label selection and Freenove support. Production RF, receiver scan-health, LCD mirroring and hardware operation remain unverified. SHA-256 multi-part firmware flashing.",
+      "title": "SquachEmit v1.1.0 Waveshare C5 2.8 R14.54 UNIQUE WI-FI AP RUN IDENTITY LAB — 369 RF Cases",
+      "version": "v1.1.0 R14.54 LAB · 369 cases",
+      "summary": "R14.54 LAB Waveshare C5 2.8: all 369 synthetic BLE/Wi-Fi test cases retained. Repeated Wi-Fi SoftAP runs receive a fresh temporary BSSID while the first 36 manufacturer prefix bits remain unchanged, so stale Freenove/SquachWatch LOG rows cannot be confused with a new AXON test. Source-authenticated USB BUILD/CATALOG and SHA-256 multi-part flashing remain required. Workbench alphabetical 369-case search and existing exact-MAC/fresh-baseline scoring are preserved. BLE, Wi-Fi Remote ID, real on-air vendor signature fidelity, LCD mirror accuracy and hardware acceptance are not newly verified.",
       "highlights": [
-        "369 selectable synthetic RF test cases, unchanged from R14.41 LAB baseline.",
-        "CYD 3.2 memory-safety correction: do not write 64 bytes into the 32-byte bubble detail buffer.",
-        "Explicit independent scan-window proof required before scoring receiver NONE; empty LOG never proves a negative.",
-        "Standalone scorer supports Freenove and 19 fork-only expected categories, independently of upstream v1.50.",
-        "Windows mirror session, stale-frame and capture-progress recovery hardened; desktop regression tests enabled.",
-        "BUILD source SHA and CATALOG/LIST_END fingerprints still required for USB source identity.",
-        "Physical RF fidelity, continuous scan health and exact hardware LCD accuracy require device validation."
+        "Fresh synthetic Wi-Fi SoftAP BSSID for each user-started RUN; preserves all 24-, 28- and 36-bit registered prefixes.",
+        "Stable on-air AP MAC throughout setup/readback and TRUTH BEGIN/END for each single transmission.",
+        "Stale AXON exact-MAC receiver LOG evidence is no longer reused across consecutive Wi-Fi AP runs.",
+        "No changes to BLE/Remote ID identities or the reviewed 369 test-case catalog and firmware fingerprints.",
+        "Workbench supports alphabetical case names and search while retaining independent exact-MAC evidence scoring.",
+        "BUILD source SHA and CATALOG/LIST_END count/hash required; SHA-256 multi-part firmware integrity enforced.",
+        "Hardware AXON repeat tests, BLE/Wi-Fi RF reliability, continuous scan health and LCD pixel mirroring remain pending."
       ]
     },
     "s3-devkit": {
-      "title": "SquachEmit v1.1.0 ESP32-S3 DevKit R14.42 EVIDENCE + BUFFER SAFETY LAB — 369 RF Cases",
-      "version": "v1.1.0 R14.42 LAB · 369 cases",
-      "summary": "R14.42 LAB ESP32-S3 DevKit: retained all 369 synthetic BLE/Wi-Fi emissions and the source-authenticated USB CATALOG/BUILD protocol. Corrected CYD 3.2 speech-bubble wrapping to fit its 32-byte detail buffer; tightened Windows receiver evidence scoring, CSV validity and checkpoint recovery; added fork/upstream expected-label selection and Freenove support. Production RF, receiver scan-health, LCD mirroring and hardware operation remain unverified. SHA-256 multi-part firmware flashing.",
+      "title": "SquachEmit v1.1.0 ESP32-S3 DevKit R14.54 UNIQUE WI-FI AP RUN IDENTITY LAB — 369 RF Cases",
+      "version": "v1.1.0 R14.54 LAB · 369 cases",
+      "summary": "R14.54 LAB ESP32-S3 DevKit: all 369 synthetic BLE/Wi-Fi test cases retained. Repeated Wi-Fi SoftAP runs receive a fresh temporary BSSID while the first 36 manufacturer prefix bits remain unchanged, so stale Freenove/SquachWatch LOG rows cannot be confused with a new AXON test. Source-authenticated USB BUILD/CATALOG and SHA-256 multi-part flashing remain required. Workbench alphabetical 369-case search and existing exact-MAC/fresh-baseline scoring are preserved. BLE, Wi-Fi Remote ID, real on-air vendor signature fidelity, LCD mirror accuracy and hardware acceptance are not newly verified.",
       "highlights": [
-        "369 selectable synthetic RF test cases, unchanged from R14.41 LAB baseline.",
-        "CYD 3.2 memory-safety correction: do not write 64 bytes into the 32-byte bubble detail buffer.",
-        "Explicit independent scan-window proof required before scoring receiver NONE; empty LOG never proves a negative.",
-        "Standalone scorer supports Freenove and 19 fork-only expected categories, independently of upstream v1.50.",
-        "Windows mirror session, stale-frame and capture-progress recovery hardened; desktop regression tests enabled.",
-        "BUILD source SHA and CATALOG/LIST_END fingerprints still required for USB source identity.",
-        "Physical RF fidelity, continuous scan health and exact hardware LCD accuracy require device validation."
+        "Fresh synthetic Wi-Fi SoftAP BSSID for each user-started RUN; preserves all 24-, 28- and 36-bit registered prefixes.",
+        "Stable on-air AP MAC throughout setup/readback and TRUTH BEGIN/END for each single transmission.",
+        "Stale AXON exact-MAC receiver LOG evidence is no longer reused across consecutive Wi-Fi AP runs.",
+        "No changes to BLE/Remote ID identities or the reviewed 369 test-case catalog and firmware fingerprints.",
+        "Workbench supports alphabetical case names and search while retaining independent exact-MAC evidence scoring.",
+        "BUILD source SHA and CATALOG/LIST_END count/hash required; SHA-256 multi-part firmware integrity enforced.",
+        "Hardware AXON repeat tests, BLE/Wi-Fi RF reliability, continuous scan health and LCD pixel mirroring remain pending."
       ]
     }
   }
