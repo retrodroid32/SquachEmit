@@ -40,6 +40,23 @@ starts merely by opening either page.
 - Close existing serial consoles and Web Installer serial connections before
   selecting either port; the same OS serial port cannot be opened twice.
 
+## Alphabetical scenario search (R14.53 LAB)
+
+The manual **Test scenario (A–Z)** selector displays all 369 scenarios in
+alphabetical order by the visible device/scenario name, not their firmware
+case IDs. A live **Search test scenarios** field filters the dropdown
+case-insensitively by device name, descriptive label, case ID, BLE/Wi-Fi
+carrier, or expected receiver classification. Multiple terms may match across
+these fields; **Clear** restores the complete A–Z list. The count below the
+selector displays the matching cases and an unmatched search cannot transmit
+an unrelated previously selected case.
+
+Filtering changes only the visible manual dropdown. Catalog IDs, the
+369-case firmware list/hash, saved CSV observations, all/remaining/retest batch
+scope and the receiver expectation profile remain unchanged. Beginning an
+automated batch clears a prior manual search so its next case is always
+selectable. No RF transmission is triggered by searching or selecting.
+
 ## Per-case procedure
 
 1. Enter a run ID, receiving board (CYD 2.8 or 3.2), and the actual **Git
