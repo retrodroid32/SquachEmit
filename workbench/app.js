@@ -843,11 +843,12 @@
           }
           trials[i]._endedAt=Date.now();
           if(trials[i].emission==='failed')trials[i].window='incomplete';
-          if(!provisionalNotes)trials[i].notes+=logEvidenceSummary(trials[i]);
-          else if(finishAutoMatch(trials[i])){
+          if(finishAutoMatch(trials[i])){
             matchedLog(new Date().toLocaleTimeString()+'  '+trials[i].id+
               '  FINAL '+core.status(trials[i],catalog)+
               '  receiver '+trials[i].observed+' · emitter END ok');
+          }else if(!provisionalNotes){
+            trials[i].notes+=logEvidenceSummary(trials[i]);
           }
           break;
         }
@@ -1309,6 +1310,9 @@
   function applySessionShas(){
     var receiverSha=ui.receiverSha.value.trim();
     var emitterSha=ui.emitterSha.value.trim();
+    if([receiverSha,emitterSha].some(function(v){return /^[a-f0-9]{64}$/i.test(v);})){
+      text('shaNotice','Application SHA-256 checksum detected. Copy COMMIT from the firmware installer, not SHA256 (application).');return;
+    }
     if(emitterBuildSha && emitterSha.toLowerCase()!==emitterBuildSha){
       text('shaNotice','Connected emitter reports '+emitterBuildSha+
         ', not '+emitterSha+'. Do not overwrite trial provenance.');return;
@@ -1370,7 +1374,9 @@
   ['receiverSha','emitterSha'].forEach(function(id){
     ui[id].addEventListener('input',function(){
       updateButtons();
-      if(validSha(ui.receiverSha.value)&&validSha(ui.emitterSha.value)){
+      if([ui.receiverSha.value.trim(),ui.emitterSha.value.trim()].some(function(v){return /^[a-f0-9]{64}$/i.test(v);})){
+        text('shaNotice','Application SHA-256 checksum detected. Use the installer COMMIT value, not SHA256 (application).');
+      }else if(validSha(ui.receiverSha.value)&&validSha(ui.emitterSha.value)){
         text('shaNotice','Both commit SHAs look valid. Click Apply to score '+
           'current or imported trials; new trials capture them automatically.');
       }else{
