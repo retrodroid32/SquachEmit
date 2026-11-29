@@ -20,7 +20,7 @@
     'observed','latencyMs','evidenceNotes','saveObservation','observationNotice',
     'trialRows','importCsv','csvFile','exportCsv','clearTrials',
     'batchScope','batchDuration','batchGap','batchStart','batchPause','batchRestore','batchStop',
-    'batchProgress','batchCount','batchCurrent'];
+    'batchProgress','batchCount','batchCurrent','pauseLiveLogs','exportRawLogs'];
   var ui={};
   ids.forEach(function(id){ui[id]=byId(id);});
   var catalog={},cases=[],baseCases=[],forkProfile=null,trials=[],selectedTrial=-1;
@@ -56,16 +56,66 @@
     awaitingBegin=false;
   }
   ui.runId.value=new Date().toISOString().slice(0,10)+'-session-01';
-  function text(id,value){ui[id].textContent=String(value);}
+  function text(id,value){var v=String(value);if(ui[id].textContent!==v)ui[id].textContent=v;}
   function notice(message,isError){
     text('securityNotice',message);
     ui.securityNotice.style.borderLeftColor=isError?'#ff7a85':'#ffbc75';
   }
+  // Serial evidence is collected immediately; only presentation is throttled.
+  // A bounded chunk queue avoids copying the entire log on every serial row.
+  var RAW_LOG_LIMIT=1000000, DISPLAY_LOG_LIMIT=60000, LOG_RENDER_MS=200;
+  var logRenderTimer=null,liveLogsPaused=false;
+  function retainRaw(d,line){
+    if(!d.raw)d.raw={chunks:[],head:0,size:0,dropped:0};
+    var raw=d.raw;
+    if(line.length>RAW_LOG_LIMIT){
+      raw.dropped+=line.length-RAW_LOG_LIMIT;
+      line=line.slice(-RAW_LOG_LIMIT);
+    }
+    raw.chunks.push(line);raw.size+=line.length;
+    while(raw.size>RAW_LOG_LIMIT && raw.head<raw.chunks.length){
+      var old=raw.chunks[raw.head];raw.size-=old.length;
+      raw.dropped+=old.length;raw.chunks[raw.head++]='';
+    }
+    if(raw.head>=1024 && raw.head*2>=raw.chunks.length){
+      raw.chunks=raw.chunks.slice(raw.head);raw.head=0;
+    }
+  }
+  function rawText(d,limit){
+    if(!d.raw)return '';
+    var raw=d.raw,parts=[],size=0;
+    for(var i=raw.chunks.length-1;i>=raw.head && size<limit;i--){
+      var line=raw.chunks[i];parts.push(line);size+=line.length;
+    }
+    return parts.reverse().join('').slice(-limit);
+  }
+  function setLogView(el,value){
+    if(el.textContent===value)return;
+    var atBottom=el.scrollHeight-el.scrollTop-el.clientHeight<=24;
+    el.textContent=value;
+    if(atBottom)el.scrollTop=el.scrollHeight;
+  }
+  function flushLogViews(){
+    logRenderTimer=null;
+    if(liveLogsPaused)return;
+    ['emitter','receiver'].forEach(function(role){
+      var d=devices[role];
+      if(!d.logDirty)return;
+      d.logDirty=false;
+      setLogView(role==='emitter'?ui.emitLog:ui.recvLog,rawText(d,DISPLAY_LOG_LIMIT));
+    });
+    if(devices.receiver.autoDirty){
+      devices.receiver.autoDirty=false;
+      setLogView(ui.autoDetectionFeed,devices.receiver.autoLog);
+    }
+  }
+  function scheduleLogViews(){
+    if(!liveLogsPaused && logRenderTimer===null)
+      logRenderTimer=setTimeout(flushLogViews,LOG_RENDER_MS);
+  }
   function append(role,line){
-    var d=devices[role], el=role==='emitter'?ui.emitLog:ui.recvLog;
-    d.log=(d.log+line).slice(-60000);
-    el.textContent=d.log;
-    el.scrollTop=el.scrollHeight;
+    var d=devices[role];
+    retainRaw(d,line);d.logDirty=true;scheduleLogViews();
     desktopEvent('serial',{role:role,line:line});
   }
   function option(value,label){var o=document.createElement('option');o.value=value;o.textContent=label;return o;}
@@ -118,24 +168,39 @@
   function addCell(tr,value){
     var td=document.createElement('td');td.textContent=String(value);tr.appendChild(td);return td;
   }
+  // Keep unchanged rows/options mounted. Normal BEGIN appends one row;
+  // evidence and END replace only the affected row and option.
+  var renderedTrials=[], ledgerInitialized=false;
   function redrawTrials(){
-    ui.trialRows.replaceChildren();
+    if(!ledgerInitialized || renderedTrials.length>trials.length){
+      ui.trialRows.replaceChildren();
+      ui.trialSelect.replaceChildren(option('','Select a trial…'));
+      renderedTrials=[];ledgerInitialized=true;
+    }
     if(!trials.length){
-      var empty=document.createElement('tr');var cell=document.createElement('td');
-      cell.colSpan=7;cell.className='empty';
-      cell.textContent='No trials yet. Connect an emitter or import a trial CSV.';
-      empty.appendChild(cell);ui.trialRows.appendChild(empty);
+      if(!ui.trialRows.firstChild){
+        var empty=document.createElement('tr'),cell=document.createElement('td');
+        cell.colSpan=7;cell.className='empty';
+        cell.textContent='No trials yet. Connect an emitter or import a trial CSV.';
+        empty.appendChild(cell);ui.trialRows.appendChild(empty);
+      }
+    }else if(!renderedTrials.length){
+      ui.trialRows.replaceChildren();
     }
     trials.forEach(function(t,i){
-      var row=document.createElement('tr'),status=core.status(t,catalog);
+      var status=core.status(t,catalog),why=core.pendingReason(t,catalog);
+      var name=catalog[t.id]?core.signalName(catalog[t.id]):'Unknown device';
+      var expected=(catalog[t.id]||{}).expected||'Unknown';
+      var signature=JSON.stringify([name,t.id,expected,t.observed,t.emission,t.window,status,why,t.latency_ms]);
+      var prior=renderedTrials[i];
+      if(prior && prior.signature===signature)return;
+      var row=document.createElement('tr');
       row.addEventListener('click',function(){ui.trialSelect.value=String(i);selectTrial();});
-      addCell(row,(catalog[t.id]?core.signalName(catalog[t.id]):'Unknown device')+
-        '\n'+t.id);
-      addCell(row,(catalog[t.id]||{}).expected||'Unknown');
+      addCell(row,name+'\n'+t.id);
+      addCell(row,expected);
       addCell(row,t.observed||'—');addCell(row,t.emission||'—');addCell(row,t.window||'—');
       var td=document.createElement('td'),badge=document.createElement('span');
       badge.className='result '+status;badge.textContent=status;td.appendChild(badge);
-      var why=core.pendingReason(t,catalog);
       if(why){
         var reason=document.createElement('div');
         reason.className='result-reason';reason.textContent=why;td.appendChild(reason);
@@ -143,16 +208,18 @@
       }
       row.appendChild(td);
       addCell(row,t.latency_ms?String(t.latency_ms)+' ms':'—');
-      ui.trialRows.appendChild(row);
+      var opt=option(String(i),String(i+1)+' · '+(catalog[t.id]?name:t.id)+' ['+t.id+'] · '+status);
+      if(prior){
+        prior.row.replaceWith(row);
+        if(prior.opt.textContent!==opt.textContent)prior.opt.replaceWith(opt);
+        else opt=prior.opt;
+      }else{
+        ui.trialRows.appendChild(row);ui.trialSelect.appendChild(opt);
+      }
+      renderedTrials[i]={signature:signature,row:row,opt:opt};
     });
     refreshMetric();
-    ui.trialSelect.replaceChildren(option('','Select a trial…'));
-    trials.forEach(function(t,i){
-      ui.trialSelect.appendChild(option(String(i),String(i+1)+' · '+
-        (catalog[t.id]?core.signalName(catalog[t.id]):t.id)+
-        ' ['+t.id+'] · '+core.status(t,catalog)));
-    });
-    if(selectedTrial>=0 && selectedTrial<trials.length)ui.trialSelect.value=String(selectedTrial);
+    ui.trialSelect.value=selectedTrial>=0 && selectedTrial<trials.length?String(selectedTrial):'';
     updateButtons();
   }
   function selectTrial(){
@@ -238,7 +305,7 @@
     ui.batchStop.disabled=!batch.active;
     ui.batchPause.disabled=!batch.active;
     ui.batchPause.textContent=batch.paused?'Resume automation':batch.pauseRequested?'Pause requested…':'Pause after current case';
-    ui.batchRestore.disabled=batch.active||preparingBatch||!ready||!readBatchCheckpoint();
+    ui.batchRestore.disabled=batch.active||preparingBatch||!ready||!checkpointAvailable;
     ['batchScope','batchDuration','batchGap','caseSelect','duration','caseSearch'].forEach(function(id){
       ui[id].disabled=batch.active;
     });
@@ -272,8 +339,7 @@
   function matchedLog(message) {
     var d=devices.receiver;
     d.autoLog=(d.autoLog+message+'\n').slice(-9000);
-    ui.autoDetectionFeed.textContent=d.autoLog;
-    ui.autoDetectionFeed.scrollTop=ui.autoDetectionFeed.scrollHeight;
+    d.autoDirty=true;scheduleLogViews();
   }
   function logEvidenceSummary(t) {
     return ' USB LOG snapshots during run: '+(t._logSnapshots||0)+
@@ -564,10 +630,12 @@
     return true;
   }
 
+  var checkpointAvailable=false;
   function readBatchCheckpoint(){try{return runner.read(localStorage,cases.map(c=>c.id));}catch(_){return null;}}
+  function refreshCheckpointAvailability(){checkpointAvailable=!!readBatchCheckpoint();}
   // Safe queue-only checkpoint; never stores radio consent or receiver observations.
   function saveBatchCheckpoint(){if(!batch.queue.length||batch.index>=batch.queue.length)return;
-    try{runner.save(localStorage,batch);}catch(_){batch.message+='\nCheckpoint storage unavailable.';}}
+    try{runner.save(localStorage,batch);refreshCheckpointAvailability();}catch(_){checkpointAvailable=false;batch.message+='\nCheckpoint storage unavailable.';}}
   // All RF actions remain locally user initiated and are strictly serial.
   function clearBatchTimers(){
     if(batch.timer!==null){clearTimeout(batch.timer);batch.timer=null;}
@@ -576,14 +644,14 @@
   function endBatch(message,sendStop){
     if(!batch.active)return;
     clearBatchTimers();
-    if(batch.index>=batch.queue.length)runner.clear(localStorage);
+    if(batch.index>=batch.queue.length){runner.clear(localStorage);refreshCheckpointAvailability();}
     else saveBatchCheckpoint();
     batch.active=false;batch.paused=false;batch.pauseRequested=false;
     batch.current=null;batch.message=message;
     runToken++;devices.receiver.preRun=null;
     cancelRunAck();transmitting=false;
-    updateButtons();
     if(sendStop&&devices.emitter.port)void sendEmitter('STOP');
+    updateButtons();
     runProgress(message);
   }
   function startBatchStep(){
@@ -989,7 +1057,7 @@
   }
   async function readPort(role,port){
     var d=devices[role];
-    var decoder=new TextDecoder('utf-8');
+    var decoder=new TextDecoder('utf-8'),sliceStarted=performance.now();
     try{
       while(port.readable){
         var rd=port.readable.getReader();
@@ -999,6 +1067,13 @@
             var result=await rd.read();
             if(result.done)break;
             if(result.value)consume(role,decoder.decode(result.value,{stream:true}));
+            // Yield to input/timers during sustained buffered serial reads.
+            // All complete lines in each chunk have already been parsed in order.
+            if(performance.now()-sliceStarted>=8){
+              await new Promise(function(resolve){setTimeout(resolve,0);});
+              sliceStarted=performance.now();
+              if(d.port!==port)break;
+            }
           }
         }finally{
           try{rd.releaseLock();}catch(_){}
@@ -1293,8 +1368,8 @@
     var status=core.status(result,catalog);
     text('observationNotice',status+' — '+(status==='UNTESTED'?'Needs complete verified window, observation, successful emission and both SHAs.':status==='EXCLUDED'?'Excluded from detection accuracy.':'Recorded from your explicit receiver observation; not inferred from transmitter log.'));
   }
-  function download(name,contents){
-    var blob=new Blob([contents],{type:'text/csv;charset=utf-8'});
+  function download(name,contents,mime){
+    var blob=new Blob([contents],{type:mime||'text/csv;charset=utf-8'});
     var url=URL.createObjectURL(blob);
     var anchor=document.createElement('a');anchor.href=url;anchor.download=name;
     document.body.appendChild(anchor);anchor.click();anchor.remove();
@@ -1307,6 +1382,7 @@
     cases.sort(function(a,b){return a.id.localeCompare(b.id);});
     catalog={};
     cases.forEach(function(c){catalog[c.id]=c;});
+    refreshCheckpointAvailability();
   }
   async function loadCases(){
     try{
@@ -1477,17 +1553,34 @@
     runToken++;devices.receiver.preRun=null;
     cancelRunAck();transmitting=false;
     runProgress('STOP requested. Waiting for emitter to stop.');
-    updateButtons();
     void sendEmitter('STOP');
+    updateButtons();
   });
   ui.pollNow.addEventListener('click',function(){void requestWatchSnapshot();});
   ui.trialSelect.addEventListener('change',selectTrial);
   ui.saveObservation.addEventListener('click',saveObservation);
   ui.copyReceiver.addEventListener('click',function(){
     if(!navigator.clipboard){notice('Clipboard unavailable.',true);return;}
-    navigator.clipboard.writeText(devices.receiver.log).then(function(){
+    navigator.clipboard.writeText(rawText(devices.receiver,RAW_LOG_LIMIT)).then(function(){
       notice('Receiver raw log copied. It remains unclassified until manually verified.',false);
     }).catch(function(e){notice('Could not copy: '+e.message,true);});
+  });
+  ui.pauseLiveLogs.addEventListener('click',function(){
+    liveLogsPaused=!liveLogsPaused;
+    text('pauseLiveLogs',liveLogsPaused?'Resume live log display':'Pause live log display');
+    ui.pauseLiveLogs.setAttribute('aria-pressed',String(liveLogsPaused));
+    if(!liveLogsPaused)scheduleLogViews();
+  });
+  ui.exportRawLogs.addEventListener('click',function(){
+    var out=['SquachEmit Workbench R14.56 raw serial logs · '+new Date().toISOString()];
+    ['emitter','receiver'].forEach(function(role){
+      var d=devices[role];
+      out.push('\n--- '+role.toUpperCase()+' (earlier characters discarded: '+(d.raw?d.raw.dropped:0)+') ---\n'+rawText(d,RAW_LOG_LIMIT));
+    });
+    download('squachemit-serial-'+new Date().toISOString().slice(0,10)+'.txt',out.join('\n'),'text/plain;charset=utf-8');
+  });
+  window.addEventListener('storage',function(event){
+    if(event.key===runner.KEY||event.key===null){refreshCheckpointAvailability();updateBatchUi();}
   });
   ui.exportCsv.addEventListener('click',function(){
     download('squachemit-trials-'+new Date().toISOString().slice(0,10)+'.csv',
