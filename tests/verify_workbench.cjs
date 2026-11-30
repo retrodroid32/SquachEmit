@@ -435,7 +435,7 @@ assert.equal(negative.advances.length,1,'negative control with healthy silence i
 const provisional=evidenceScenario({...incomplete,_baseline:{},_logSnapshots:2,_autoCandidate:{mac:'02:00:00:00:00:01'},observed:'FLOCK'});
 provisional.timers.shift()();
 assert.equal(provisional.batch.evidenceRetryIndex,0,'unverified provisional sighting also retries');
-const noSha=evidenceScenario({...earlyHit,receiver_sha:''});
+const noSha=evidenceScenario({...earlyHit,receiver_sha:'',_baseline:{},_logSnapshots:2});
 assert.equal(noSha.advances.length,1,'a verified RF hit awaiting SHA is not needlessly retransmitted');
 const verified=evidenceScenario(earlyHit);
 assert.equal(verified.advances.length,1,'verified evidence needs no extra wait');
