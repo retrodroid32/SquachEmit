@@ -5,18 +5,20 @@ import unittest
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[1]
-VERSION='v1.1.0'
+VERSION='v1.1.0'          # last public release (tag, workflow, notes)
+MAINLINE='v1.2.0-dev'     # what current main reports on boot and in the installer
 TAGS=('CYD32-ST7798','WAVESHARE-C5-28','ESP32-S3')
 
 
 class PublicReleaseTests(unittest.TestCase):
-    def test_public_version_is_visible_on_every_board(self):
+    def test_mainline_version_is_visible_on_every_board(self):
         source=(ROOT/'src/main.cpp').read_text(encoding='utf-8')
-        for signature in ('BOOT,SquachEmit,v1.1.0,ESP32-C5-Waveshare-2.8',
-                          'BOOT,SquachEmit,v1.1.0,ESP32-2432S032R-ST7798',
-                          'BOOT,SquachEmit,v1.1.0,ESP32-S3'):
-            self.assertIn(signature,source)
-        self.assertEqual(source.count('BOOT,SquachEmit,v1.1.0'),3)
+        self.assertIn('#define SQE_FIRMWARE_VERSION "%s"'%MAINLINE,source)
+        for board in ('ESP32-C5-Waveshare-2.8','ESP32-2432S032R-ST7798','ESP32-S3'):
+            self.assertIn('"BOOT,SquachEmit," SQE_FIRMWARE_VERSION ",%s'%board,source)
+        self.assertEqual(source.count('"BOOT,SquachEmit," SQE_FIRMWARE_VERSION'),3)
+        # Main must never claim to be the already-published 172-case release.
+        self.assertNotIn('BOOT,SquachEmit,v1.1.0',source)
 
     def test_profile_versions_match_release_name_and_test_count(self):
         p=json.loads((ROOT/'tools/active_firmware_profile.json').read_text())
@@ -25,8 +27,8 @@ class PublicReleaseTests(unittest.TestCase):
         self.assertEqual(set(p['builds']),{'cyd32-st7798','c5-waveshare-28','s3-devkit'})
         for board,record in p['builds'].items():
             with self.subTest(board=board):
-                self.assertIn(VERSION,record['title'])
-                self.assertIn(VERSION,record['version'])
+                self.assertIn(MAINLINE,record['title'])
+                self.assertIn(MAINLINE,record['version'])
                 self.assertIn('362',record['summary'])
                 self.assertIn('SHA-256',record['summary'])
                 self.assertGreaterEqual(len(record['highlights']),4)

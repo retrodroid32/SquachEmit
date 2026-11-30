@@ -26,15 +26,18 @@ jobs:
           SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           set -euo pipefail
+          # One-time gate: once v1.1.0 is published, later main commits
+          # (now versioned past v1.1.0) must exit cleanly, not fail checks.
+          if gh release view v1.1.0 -R "$REPO" >/dev/null 2>&1; then
+            echo "v1.1.0 already exists; preserve published tag and assets."
+            echo "EXISTS=true" >> "$GITHUB_ENV"
+            exit 0
+          fi
           test "$SOURCE_SHA" = "$(gh api repos/$REPO/commits/main --jq .sha)"
           # Only publish from a successful four-job CI run against exact main.
           test -s docs/RELEASE_V1.1.0.md
           grep -q '172' docs/RELEASE_V1.1.0.md
           grep -q 'v1.1.0' tools/active_firmware_profile.json
-          if gh release view v1.1.0 -R "$REPO" >/dev/null 2>&1; then
-            echo "v1.1.0 already exists; preserve published tag and assets."
-            echo "EXISTS=true" >> "$GITHUB_ENV"
-          fi
       - name: Download complete verified CI build artifacts
         if: env.EXISTS != 'true'
         env:

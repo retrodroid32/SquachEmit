@@ -175,6 +175,9 @@ const chars={...trial,notes:'word,"quoted"\nsecond line',run_id:'=2+2'};
 const csv=core.exportCsv([chars,fn]);
 assert.match(csv,/\"word,\"\"quoted\"\"\nsecond line\"/);
 assert.match(csv,/'=2\+2/,'CSV exports must neutralize formulas');
+const negCsv=core.exportCsv([{...trial,notes:'-1+1|cmd',latency_ms:'-5'}]);
+assert.match(negCsv,/,'-1\+1\|cmd/,'a leading minus followed by a formula must be neutralized');
+assert.match(negCsv,/,-5,/,'plain negative numbers stay numeric for score_trials.py');
 const pendingCsv=core.exportCsv([core.makeTrial(sample,{
   runId:'pending-01',receiver:'CYD-3.2',receiverSha:sha,emitterSha:sha
 },catalog)]);

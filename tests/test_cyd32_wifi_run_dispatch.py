@@ -26,7 +26,7 @@ class TouchWifiRunTests(unittest.TestCase):
         self.assertIn('radioStartingProfile[0]',ui)
         # Selected profile remains in the lower strip, not the speech bubble.
         self.assertIn('scenarioDeviceName(*chosen,friendly,sizeof(friendly))',ui)
-        self.assertIn('fit(66,200,chosen?friendly:"NONE"',ui)
+        self.assertIn('fit(66,200,shown,164,kWhite,1)',ui)
         self.assertIn('void cyd32UiSetRadioStarting(const char* scenarioId)',header)
         self.assertIn('void cyd32UiSetRadioError(const char* stage)',header)
         self.assertIn("radioStartingProfile[0]='\\0'",ui)

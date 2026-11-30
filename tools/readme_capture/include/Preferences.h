@@ -11,6 +11,9 @@ inline bool mock_portrait_touch_saved=true;
 inline bool mock_portrait_fit_saved=true;
 inline bool mock_background_saved=false;
 inline uint8_t mock_background_value=9;
+// Favorites bitmap blob ("fav"); length 0 means no saved favorites.
+inline uint8_t mock_fav[256]={0};
+inline size_t mock_fav_len=0;
 class Preferences{
 public:
  int32_t getInt(const char* name,int32_t fallback) {
@@ -41,6 +44,7 @@ public:
  size_t getBytesLength(const char* name){
   if(std::strcmp(name,"fit")==0)return mock_portrait_fit_saved?28:0;
   if(std::strcmp(name,"touchport")==0&&!mock_portrait_touch_saved)return 0;
+  if(std::strcmp(name,"fav")==0)return mock_fav_len;
   return 10;
  } // simulated previously calibrated touch unless intentionally absent
  size_t getBytes(const char* name,void* output,size_t length){
@@ -53,13 +57,18 @@ public:
        0.f,320.f/3700.f,-180.f*320.f/3700.f,240,320};
      std::memcpy(output,&fit,sizeof(fit));
    }
+   if(std::strcmp(name,"fav")==0&&length<=sizeof(mock_fav))
+     std::memcpy(output,mock_fav,length);
    if(std::strcmp(name,"touchport")==0&&length==10){
      const uint16_t cal[5]={200,3600,180,3700,0};
      std::memcpy(output,cal,sizeof(cal));
    }
    return length;
  }
- size_t putBytes(const char* name,const void*,size_t length){
+ size_t putBytes(const char* name,const void* data,size_t length){
+  if(std::strcmp(name,"fav")==0&&length<=sizeof(mock_fav)){
+    std::memcpy(mock_fav,data,length);mock_fav_len=length;
+  }
   if(std::strcmp(name,"touchport")==0)mock_portrait_touch_saved=true;
   if(std::strcmp(name,"fit")==0)mock_portrait_fit_saved=true;
   return length;

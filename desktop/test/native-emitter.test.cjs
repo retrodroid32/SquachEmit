@@ -20,14 +20,21 @@ test('R7 only accepts bounded, well-formed authoritative UI state records',()=>{
 test('R7 category assignment and menu order follow authoritative CYD32 category rules',()=>{
   const cases=JSON.parse(fs.readFileSync(path.resolve(__dirname,'../../tests/cases.json'),'utf8'));
   const lib=native.prepare(cases);
-  assert.equal(lib.count,172);
-  assert.equal(lib.groups.length,10);
-  assert.equal(lib.groups.reduce((n,rows)=>n+rows.length,0),172);
-  assert.equal(native.categoryFor({id:'RID-DJI-MINI4PRO'}),1);
-  assert.equal(native.categoryFor({id:'BLE-FLOCK-MFG'}),2);
-  assert.equal(native.categoryFor({id:'BLE-AXON-NAME'}),0);
-  assert.equal(native.categoryFor({id:'BLE-NEG-DRONE-UUID'}),1);
-  assert.equal(native.categoryFor({id:'BLE-AIRTAG'}),9);
+  // Index order mirrors firmware DeviceCategory; full per-case parity is
+  // checked against compiled firmware in tests/test_desktop_category_parity.py.
+  const idx=name=>native.CATEGORIES.indexOf(name);
+  assert.equal(lib.count,cases.length);
+  assert.equal(lib.groups.length,14);
+  assert.equal(lib.groups.reduce((n,rows)=>n+rows.length,0),cases.length);
+  assert.equal(native.categoryFor({id:'RID-DJI-MINI4PRO'}),idx('DRONES / REMOTE ID'));
+  assert.equal(native.categoryFor({id:'BLE-FLOCK-MFG'}),idx('FLOCK'));
+  assert.equal(native.categoryFor({id:'BLE-AXON-NAME'}),idx('AXON'));
+  assert.equal(native.categoryFor({id:'BLE-NEG-DRONE-UUID'}),idx('DRONES / REMOTE ID'));
+  assert.equal(native.categoryFor({id:'BLE-AIRTAG'}),idx('TRACKERS'));
+  assert.equal(native.categoryFor({id:'V150-X',expected:'ALPR'}),idx('ALPR'));
+  assert.ok(native.parse('UI STATE 1 LIBRARY 13 0 3 BLE-AIRTAG 12 IDLE 0 0 1 NONE NONE 0 22000'));
+  assert.equal(native.parse('UI STATE 1 LIBRARY 14 0 0 BLE-AIRTAG 12 IDLE 0 0 1 NONE NONE 0 22000'),null);
+  assert.ok(native.parse('UI STATE 1 MENU 0 0 0 BLE-AIRTAG 12 IDLE 0 0 1 NONE NONE 0 22000'));
   for(const group of lib.groups){
     assert.deepEqual(group.map(x=>x.id),group.map(x=>x.id).sort(),
       'menu cases must be displayed alphabetically by ID');

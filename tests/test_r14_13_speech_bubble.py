@@ -70,7 +70,7 @@ class SpeechBubbleR1413Tests(unittest.TestCase):
     self.assertNotIn("NO PROFILE",bubble)
     self.assertNotIn("showing?friendly",bubble)
     self.assertNotIn("lastBubbleAt",ui)
-    self.assertIn('fit(66,200,chosen?friendly:"NONE"',ui)  # profile stays in status
+    self.assertIn('fit(66,200,shown,164,kWhite,1)',ui)  # profile stays in status
     self.assertIn("if(!SqeBubble::visible(landscapeBubble,now))return;",bubble)
     self.assertIn("SqeBubble::popScale",bubble)
     self.assertIn("advanceLandscapeBubble(now,active,suite);",ui)

@@ -3,6 +3,7 @@ name: SquachEmit Windows Desktop Workbench
 on:
   push:
     branches:
+      - main
       - feature/windows-desktop-control-center-20261112
       - feature/windows-squachwatch-ui-compat-lab-20261114
       - fix/windows-live-view-compat-and-controls-20261114
@@ -22,6 +23,7 @@ on:
       - '.github/workflows/windows-desktop-workbench.yml'
   pull_request:
     branches:
+      - main
       - feature/detection-workbench-v1-20261111
       - feature/windows-desktop-control-center-20261112
     paths:

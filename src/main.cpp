@@ -24,6 +24,8 @@
 // SquachEmit v0.3.0 LAB: bounded, explicit lab emissions; no unattended RF flood.
 // In every test the expected label is a *detector classification*, not a
 // claim the actual product named by that classification is present.
+// Unreleased mainline after the 172-case v1.1.0 public release.
+#define SQE_FIRMWARE_VERSION "v1.2.0-dev"
 static constexpr uint32_t kDefaultMs = 12000;
 static constexpr uint32_t kMaxMs = 30000;
 static constexpr uint32_t kMinMs = 3000;
@@ -55,6 +57,8 @@ static uint32_t g_playlistAt=0;
 static size_t g_suiteNext = 0;
 static uint32_t g_suiteAt = 0;
 static String g_line;
+static constexpr unsigned kMaxLine = 100;
+static bool g_lineOverflow = false;
 static char g_address[18] = "";
 static uint32_t g_radioIdentity = 0;
 
@@ -88,8 +92,13 @@ static bool deriveIdentity(const Scenario* s, bool wifi, uint8_t out[6]) {
     if (&kScenarios[i] == s) { index=i; break; }
   if (index >= kScenarioCount || index >= 65535) return false;
   g_radioIdentity = (uint32_t)index + 1u;
-  SquachIdentity::derive(ESP.getEfuseMac(), index,
+  const uint64_t efuse=ESP.getEfuseMac();
+  SquachIdentity::derive(efuse, index,
         wifi ? SquachIdentity::Radio::Wifi : SquachIdentity::Radio::Ble, out);
+  const bool vendorPrefix = wifi && (SquachDjiOuiLab::find(s->id) ||
+      SquachUavVendorLab::find(s->id) || SquachV150OuiLab::find(s->id) ||
+      SquachV150OuiExtended::find(s->id) || SquachForkOuiLab::find(s->id));
+  if (vendorPrefix) SquachIdentity::vendorSuffix(efuse, out);
   // The 37 original UAS OUI, 22 v1.50 and 10 fork-only fixtures
   // use source-pinned vendor prefixes; other cases remain LAA/static random.
   // A synthetic prefix is never proof of an actual branded device.
@@ -565,7 +574,7 @@ static void help() {
 #if defined(SQE_CYD32)
   Serial.println("Tap TX TIME on the home screen to set 3..30s for RUN and SUITE.");
   Serial.println("CALTOUCH             reset landscape touchscreen fit (idle only)");
-  Serial.println("CALTOUCH PORTRAIT    rerun portrait 4-corner touch wizard (portrait+idle)");
+  Serial.println("CALTOUCH PORTRAIT    rerun portrait 5-point touch wizard (portrait+idle)");
   Serial.println("TOUCH STATUS         report saved portrait calibration and edge-rescue count");
   Serial.println("TOUCH TRACE ON|OFF   log physical touch pressure and coordinates (115200)");
   Serial.println("COLORS               show idle-only RED/GREEN/BLUE/WHITE/BLACK test");
@@ -706,9 +715,15 @@ static void command(String cmd) {
     if (!s) { Serial.println("ERROR,unknown_id (use LIST)"); return; }
     uint32_t duration = selectedDurationMs();
     if (space >= 0) {
-      const String seconds = cmd.substring(space + 1);
-      const long sec = seconds.toInt();
-      if (sec < 3 || sec > 30 || seconds.length() == 0) {
+      String seconds = cmd.substring(space + 1);
+      seconds.trim();
+      // Digits only: reject "12abc", "5 7", "+9" or "0x10" instead of
+      // letting toInt() silently accept a prefix.
+      bool digits = seconds.length() > 0 && seconds.length() <= 2;
+      for (unsigned i = 0; digits && i < seconds.length(); ++i)
+        digits = seconds[i] >= '0' && seconds[i] <= '9';
+      const long sec = digits ? seconds.toInt() : 0;
+      if (!digits || sec < 3 || sec > 30) {
         Serial.println("ERROR,seconds_must_be_3_to_30"); return;
       }
       duration = (uint32_t)sec * 1000UL;
@@ -729,14 +744,14 @@ void setup() {
   while (!Serial && millis() - t0 < 1800) delay(10);
   WiFi.mode(WIFI_OFF);
   #if defined(SQE_WAVESHARE_C5)
-  Serial.printf("BOOT,SquachEmit,v1.1.0,ESP32-C5-Waveshare-2.8,%u-CASES\n", (unsigned)kScenarioCount);
+  Serial.printf("BOOT,SquachEmit," SQE_FIRMWARE_VERSION ",ESP32-C5-Waveshare-2.8,%u-CASES\n", (unsigned)kScenarioCount);
   c5UiBegin();
 #elif defined(SQE_CYD32)
-  Serial.printf("BOOT,SquachEmit,v1.1.0,ESP32-2432S032R-ST7798,%u-CASES-TXTIME\n", (unsigned)kScenarioCount);
+  Serial.printf("BOOT,SquachEmit," SQE_FIRMWARE_VERSION ",ESP32-2432S032R-ST7798,%u-CASES-TXTIME\n", (unsigned)kScenarioCount);
   cyd32UiBegin();
   cyd32UiSetResetReason((unsigned)esp_reset_reason());
 #else
-  Serial.printf("BOOT,SquachEmit,v1.1.0,ESP32-S3,%u-CASES\n", (unsigned)kScenarioCount);
+  Serial.printf("BOOT,SquachEmit," SQE_FIRMWARE_VERSION ",ESP32-S3,%u-CASES\n", (unsigned)kScenarioCount);
 #endif
   help();
 }
@@ -745,9 +760,14 @@ void loop() {
   while (Serial.available() > 0) {
     const int ch = Serial.read();
     if (ch == '\n' || ch == '\r') {
-      if (g_line.length()) { command(g_line); g_line = ""; }
-    } else if (ch >= 32 && ch <= 126 && g_line.length() < 100) {
-      g_line += (char)ch;
+      // Never execute a truncated command: an overlong line could otherwise
+      // collapse into a different, valid one.
+      if (g_lineOverflow) Serial.println("ERROR,line_too_long (max 100)");
+      else if (g_line.length()) command(g_line);
+      g_line = ""; g_lineOverflow = false;
+    } else if (ch >= 32 && ch <= 126) {
+      if (g_line.length() < kMaxLine) g_line += (char)ch;
+      else g_lineOverflow = true;
     }
   }
   const uint32_t now = millis();
@@ -849,6 +869,12 @@ void loop() {
       }
       break;
     case Cyd32UiAction::Suite:
+      // A touch must never interrupt live RF or restart a running suite
+      // (SUITE sits beside STOP). Serial SUITE remains an explicit command.
+      if(g_active||g_suite||g_playlist){
+        Serial.println("UI,SUITE_IGNORED_WHILE_BUSY");
+        break;
+      }
       cancelAll();
       g_suite=true;g_suiteNext=0;g_suiteAt=millis();
       Serial.println("STATE,SUITE_START");
@@ -864,6 +890,7 @@ void loop() {
     }
     case C5UiAction::Stop: cancelAll(); break;
     case C5UiAction::Suite:
+      if(g_active||g_suite){Serial.println("UI,SUITE_IGNORED_WHILE_BUSY");break;}
       cancelAll();
       g_suite=true;g_suiteNext=0;g_suiteAt=millis();
       Serial.println("STATE,SUITE_START");
