@@ -6,20 +6,20 @@
     "include": "f3d32b67cd3e1c22367192bc8c45a33ce8144bf2",
     "lib": "bbb71a1b441d98f3ada5d709c4b67a1c3395d161",
     "platformio.ini": "c3ff3725248b4c67d60da6903982515031c501f6",
-    "src": "9e0c2bd148b8c84f239c643324dfd88c8f28a953"
+    "src": "0d053d1e874704c1cfbf6837beff2d772092de63"
   },
   "builds": {
     "cyd32-st7798": {
-      "title": "SquachEmit v1.2.0-dev CYD 3.2 LAB — 362 RF Cases, Unique Board Identities",
+      "title": "SquachEmit v1.2.0-dev CYD 3.2 LAB — 362 RF Cases, Safer Touch Controls",
       "version": "v1.2.0-dev MAINLINE · 362 cases",
-      "summary": "v1.2.0-dev LAB: fixes a CYD 3.2 favorites overflow affecting cases 256–361 (saved favorites migrate), gives each board unique synthetic BLE/Wi-Fi addresses (two emitters from one batch no longer collide; all addresses change once), and hardens serial RUN parsing. 362 bounded synthetic cases unchanged; physical receiver validation pending. SHA-256 multi-part CYD 3.2 flashing.",
+      "summary": "v1.2.0-dev LAB: SUITE can no longer restart the full suite mid-test, portrait buttons now do what their labels say (Details' NEXT used to start RF), failed starts show on HOME, and portrait HEALTH/MENU display bugs are fixed. Also fixes a favorites overflow for cases 256–361 (saved favorites migrate) and gives each board unique synthetic BLE/Wi-Fi addresses (all addresses change once). 362 bounded synthetic cases; physical receiver validation pending. SHA-256 multi-part CYD 3.2 flashing.",
       "highlights": [
+        "SUITE is inert while a test or suite is running; tapping beside STOP no longer restarts the 362-case suite.",
+        "Portrait footer buttons show their real action; Details' right button (previously labelled NEXT) is RUN and inert while busy.",
+        "Failed radio starts show START FAILED on home; portrait HEALTH/MENU display fixes; truncated text marked with '..'.",
         "Fixed a favorites memory overflow for cases 256–361 that could corrupt UI state or add unstarred cases to PLAYLIST; saved favorites migrate automatically.",
-        "Speech-bubble wrapping now respects the real line buffer size.",
         "Unique on-air addresses per board: two emitters from the same production batch no longer transmit identical BLE/Wi-Fi MACs (all addresses change once versus v1.1.0).",
-        "Vendor-prefix Wi-Fi cases carry the board's own NIC bytes as the synthetic suffix.",
         "Serial RUN rejects malformed durations (e.g. 12abc) and overlong command lines instead of executing a truncated command.",
-        "Boot banner reports v1.2.0-dev: unreleased mainline after the 172-case v1.1.0 release.",
         "362 bounded synthetic BLE/Wi-Fi cases unchanged; LAB only, physical receiver pass/fail unverified; no automatic RF transmission."
       ]
     },
@@ -28,6 +28,7 @@
       "version": "v1.2.0-dev MAINLINE · 362 cases",
       "summary": "v1.2.0-dev LAB: gives each board unique synthetic BLE/Wi-Fi addresses (two emitters from one batch no longer collide; all addresses change once) and hardens serial RUN parsing. 362 bounded synthetic cases unchanged; physical receiver validation pending. SHA-256 multi-part flashing for Waveshare ESP32-C5 2.8.",
       "highlights": [
+        "Touch SUITE is ignored while a test or suite is running, so it cannot restart the suite mid-test.",
         "Unique on-air addresses per board: two emitters from the same production batch no longer transmit identical BLE/Wi-Fi MACs (all addresses change once versus v1.1.0).",
         "Vendor-prefix Wi-Fi cases carry the board's own NIC bytes as the synthetic suffix.",
         "Serial RUN rejects malformed durations (e.g. 12abc) and overlong command lines instead of executing a truncated command.",
