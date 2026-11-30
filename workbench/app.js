@@ -641,8 +641,31 @@
     if(batch.timer!==null){clearTimeout(batch.timer);batch.timer=null;}
     if(batch.endTimer!==null){clearTimeout(batch.endTimer);batch.endTimer=null;}
   }
+  // Plain-language results for the trials this batch produced, misses first.
+  function batchSummary(){
+    var start=Number.isInteger(batch.trialStart)?batch.trialStart:trials.length;
+    var queued=new Set((batch.queue||[]).map(function(c){return c&&c.id;}));
+    var rows=trials.slice(start).filter(function(r){return queued.has(r.id);});
+    if(!rows.length)return '';
+    var m=core.score(rows,catalog),c=m.count;
+    var expected=c.TP+c.FN+c.WRONG;
+    var missed=rows.filter(function(r){var st=core.status(r,catalog);return st==='FN'||st==='WRONG';})
+      .map(function(r){return r.id;});
+    var falseAlarms=rows.filter(function(r){return core.status(r,catalog)==='FP';})
+      .map(function(r){return r.id;});
+    var text='\nRESULTS: detected '+c.TP+' of '+expected+' expected'+
+      ' · '+c.FP+' false alarm'+(c.FP===1?'':'s')+
+      ' · '+c.WRONG+' wrong class · '+c.TN+' correctly quiet'+
+      ' · '+(c.UNTESTED+c.EXCLUDED)+' not scored (need receiver evidence).';
+    if(missed.length)text+='\nMissed / wrong: '+missed.slice(0,12).join(', ')+
+      (missed.length>12?' (+'+(missed.length-12)+' more)':'');
+    if(falseAlarms.length)text+='\nFalse alarms: '+falseAlarms.slice(0,12).join(', ')+
+      (falseAlarms.length>12?' (+'+(falseAlarms.length-12)+' more)':'');
+    return text;
+  }
   function endBatch(message,sendStop){
     if(!batch.active)return;
+    message+=batchSummary();
     clearBatchTimers();
     if(batch.index>=batch.queue.length){runner.clear(localStorage);refreshCheckpointAvailability();}
     else saveBatchCheckpoint();
@@ -890,6 +913,7 @@
       clearBatchTimers();
       batch.queue=queue;batch.index=0;batch.completed=0;batch.failures=0;batch.unverified=0;batch.evidenceRetryIndex=-1;
       batch.duration=duration;batch.gap=gap;batch.active=true;batch.current=null;
+      batch.trialStart=trials.length; // summary covers this run's trials only
       batch.paused=false;batch.pauseRequested=false;saveBatchCheckpoint();
       if(batch.receiverLogUnavailable){
         batch.message='UNVERIFIED TRANSMITTER-ONLY MODE. Receiver LOG is unavailable. '+
@@ -1385,7 +1409,26 @@
     cases.sort(function(a,b){return a.id.localeCompare(b.id);});
     catalog={};
     cases.forEach(function(c){catalog[c.id]=c;});
+    addCategoryScopes();
     refreshCheckpointAvailability();
+  }
+  // "One device family" batch scopes, with live case counts.
+  function addCategoryScopes(){
+    var select=ui.batchScope;
+    if(!select)return;
+    var old=select.querySelector('optgroup[data-categories]');
+    if(old)old.remove();
+    var group=document.createElement('optgroup');
+    group.label='One device family';
+    group.setAttribute('data-categories','1');
+    core.CATEGORIES.forEach(function(name,i){
+      var n=core.batchPlan(cases,'cat:'+i).length;
+      if(!n)return;
+      var opt=document.createElement('option');
+      opt.value='cat:'+i;opt.textContent=name+' ('+n+' cases)';
+      group.appendChild(opt);
+    });
+    select.appendChild(group);
   }
   async function loadCases(){
     try{
@@ -1541,6 +1584,7 @@
     if(batch.receiverLogUnavailable && !window.confirm('Receiver LOG is unavailable. ' +
       'Resume this checkpoint as TRANSMITTER-ONLY / UNVERIFIED?'))return;
     batch.active=true;batch.paused=false;batch.pauseRequested=false;batch.current=null;
+    batch.trialStart=trials.length;
     batch.message='Manual checkpoint resume; new receiver baseline required';
     saveBatchCheckpoint();startBatchStep();
   });

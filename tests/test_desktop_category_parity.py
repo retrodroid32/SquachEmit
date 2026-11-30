@@ -63,6 +63,14 @@ class DesktopCategoryParityTests(unittest.TestCase):
                       for i in firmware if firmware[i] != desktop["cats"][i]}
         self.assertEqual(mismatched, {})
 
+        # The Workbench's batch "device family" scopes use their own copy.
+        wb = subprocess.run(
+            [node, "-e", script, str(ROOT / "workbench/core.js"), str(ROOT / "tests/cases.json")],
+            check=True, capture_output=True, text=True)
+        workbench = json.loads(wb.stdout)
+        self.assertEqual(workbench["names"], names)
+        self.assertEqual({i: c for i, c in workbench["cats"].items() if c != firmware[i]}, {})
+
 
 if __name__ == "__main__":
     unittest.main()

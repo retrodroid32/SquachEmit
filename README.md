@@ -149,6 +149,14 @@ SUITE
 
 `RUN <ID> [seconds]` accepts 3–30 seconds per case; the CYD 3.2 defaults to 12 seconds and remembers the duration selected on its touchscreen. The device does not transmit automatically at boot. `STOP` immediately ends the active case or suite. A full 369-case suite takes time; run it only while attended and monitor your receiver.
 
+Finding and running cases from serial (v1.2.0-dev LAB):
+
+- `FIND <text>` lists numbered matches by ID or on-screen name (`FIND wyze`); `RUN <n> [seconds]` runs one by that number.
+- `SUITE <category>` runs one device family (`SUITE AXON`, `SUITE CAMERAS`); plain `SUITE` runs everything.
+- `VERSION` reports the firmware version, build commit, board and case count. The web installer asks for it when its console connects and tells you whether the board already runs the selected build.
+
+On the CYD 3.2, **RUN ALL** on a category's library page runs that family, and both RUN ALL and SUITE show a confirm screen with the case count and estimated time first. While a run is in progress, Home shows its position and time left (`12/28 ~7m`). Home also offers the last three cases you ran as one-tap chips, a failed start shows **RETRY**, Details lists stock vs fork SquachWatch expectations where they differ, and the Firmware screen shows the version and build. The Workbench's **Test set** list can run one device family, and each batch ends with a plain-language results summary.
+
 A typical result contains a `TRUTH` record with the case ID and expected classification. **This records the transmitter's intention**, not proof that another device actually received or recognized the signal.
 
 For meaningful results, use a separate SquachWatch receiver (CYD 2.8 or 3.2), test positive and negative controls, and record observed classifications and latency in `tests/observations.csv`. See [accuracy testing](docs/ACCURACY.md), [limitations](docs/LIMITATIONS.md), and [trial scoring](docs/LAB-EXPANSION.md).

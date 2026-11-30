@@ -3,7 +3,7 @@
   const params = new URLSearchParams(location.search);
   const lab = params.get('lab') === '1';
   const el = id => document.getElementById(id);
-  const ui = Object.fromEntries(['board','build','buildDetails','confirm','notice','channelBadge','enterLab','exitLab','installArea','installLocked','installButton','downloadBin','serialState','connect','disconnect','serialLog','command','commandForm','send','clear','saveLog','baudRate','customBaud','baudHint'].map(k => [k,el(k)]));
+  const ui = Object.fromEntries(['board','build','buildDetails','confirm','notice','channelBadge','enterLab','exitLab','installArea','installLocked','installButton','downloadBin','serialState','connect','disconnect','serialLog','command','commandForm','send','clear','saveLog','baudRate','customBaud','baudHint','runningBuild'].map(k => [k,el(k)]));
   let catalog = { builds: [] }, visible = [], selected = null;
   // Never unlock flashing/download until this selected build's exact four
   // published segments and manifest have passed checksum/offset validation.
@@ -73,6 +73,7 @@
       txt(ui.buildDetails, fragments.join('\n'));
       ui.buildDetails.style.whiteSpace = 'pre-line';
     }
+    renderRunning();
     updateInstall();
     if (selected) void verifyIntegrity(selected, token);
   }
@@ -232,9 +233,33 @@
   }
   ui.baudRate.addEventListener('change', updateBaudControls);
   updateBaudControls();
+  // ---- Which build is on the connected board (VERSION reply) ----
+  // VERSION,<firmware>,<commit or local>,<board>,<cases>. Firmware older than
+  // v1.2.0-dev answers ERROR,unknown_command instead.
+  const check = (typeof self !== 'undefined' && self.SquachVersionCheck) || null;
+  let running = null, versionAskedAt = 0, lineBuf = '';
+  function runningText() { return check ? check.describe(running, selected, boardLabel) : ''; }
+  function renderRunning() {
+    if (!ui.runningBuild) return;
+    const text = runningText();
+    ui.runningBuild.hidden = !text;
+    ui.runningBuild.style.whiteSpace = 'pre-line';
+    txt(ui.runningBuild, text);
+  }
+  function parseLine(line) {
+    const v = check && check.parseVersion(line);
+    if (v) { running = v; renderRunning(); return; }
+    if (/^ERROR,unknown_command/.test(line.trim()) && versionAskedAt && Date.now() - versionAskedAt < 3000 && !running) {
+      running = 'old'; renderRunning();
+    }
+  }
   let log = '';
   function append(data) {
     if (!data) return;
+    lineBuf += data;
+    const lines = lineBuf.split(/\r?\n/);
+    lineBuf = lines.pop().slice(-512);
+    lines.forEach(parseLine);
     log += data;
     if (log.length > 200000) log = log.slice(-165000);
     ui.serialLog.textContent = log;
@@ -265,6 +290,7 @@
   }
   async function disconnect() {
     const p=port;port=null;activeBaudRate=null;setState(false);
+    running=null;versionAskedAt=0;lineBuf='';renderRunning();
     try { if(reader) await reader.cancel(); } catch (_) {}
     try { if(reading) await reading; } catch (_) {}
     try { if(writer) {writer.releaseLock();writer=null;} } catch (_) {}
@@ -291,6 +317,8 @@
       setState(true);
       append(`\n[serial connected at ${baudRate.toLocaleString('en-US')} baud; type HELP]\n`);
       reading=monitorLoop(port);
+      // Ask which build is installed (SquachEmit's console speed only).
+      if (baudRate === 115200) setTimeout(() => { if (port) void send('VERSION'); }, 400);
     } catch(e) {
       append(`[serial connect: ${e.message}]\n`);
       if(port) await disconnect();
@@ -304,6 +332,7 @@
     if (!port || !cmd) return;
     try {
       writer=port.writable.getWriter();
+      if (cmd === 'VERSION') versionAskedAt = Date.now();
       await writer.write(encoder.encode(cmd+'\n'));
       writer.releaseLock();writer=null;
       append(`\n> ${cmd}\n`);

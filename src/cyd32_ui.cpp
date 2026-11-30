@@ -3,6 +3,8 @@
 #include "scenarios.h"
 #include "scenario_library.h"
 #include "scenario_display.h"
+#include "sqe_fork_expectations.h"
+#include "sqe_build_info.h"
 #include "cyd32_squachy_port.h"
 #include "cyd32_fast_sprite.h"
 #include "cyd32_frame_push.h"
@@ -47,7 +49,7 @@ constexpr uint16_t kWhite=0xFFFF,kMuted=0x7393,kInk=0x1801;
 constexpr uint16_t kFurDark=0x38C0,kFurMain=0x5941,kFurLight=0x9326;
 constexpr uint16_t kSkin=0xF60F,kSkinDark=0xCB88;
 
-enum class Screen : uint8_t { Home, Categories, Library, Duration, Details, Diagnostics, Favorites, History, Settings, Help, Identity, Recovery, Activity, Evidence, QuickFilter, Portrait, MainMenu, Outfits, OtaInfo, Backgrounds, BatteryCalibration };
+enum class Screen : uint8_t { Home, Categories, Library, Duration, Details, Diagnostics, Favorites, History, Settings, Help, Identity, Recovery, Activity, Evidence, QuickFilter, Portrait, MainMenu, Outfits, OtaInfo, Backgrounds, BatteryCalibration, SuiteConfirm };
 constexpr size_t kPageRows=4;
 
 // SquachWatch-style staged rendering: physical ST7798 panel is never
@@ -153,6 +155,7 @@ uint8_t talkIndex=0;
 char previousActive[56]={0};
 char radioStartError[28]={0}; // visible radio-start failure stage
 char radioStartingProfile[56]={0}; // visible acknowledgement of requested Wi-Fi RUN
+char failedProfile[56]={0}; // case whose start failed, for one-tap RETRY
 
 void label(int x,int y,const char* s,uint16_t col,uint8_t font=1) {
   lcd.setTextFont(font);
@@ -390,6 +393,55 @@ void footerState(const char* a,const char* b,const char* c,bool aOff,bool cOff){
 // suite (it sits beside STOP on a resistive panel) and TESTS/TX TIME are
 // inert because landscape returns to HOME during TX.
 bool radioLocked(const char* active,bool suite){return (active&&*active)||suite;}
+
+// ---- Suite: confirm before a long run, category runs, live progress ----
+// -1 = whole catalog; otherwise a DeviceCategory index.
+int8_t suiteConfirmCategory=-1;   // what the confirm screen offers
+int8_t suiteRequestCategory=-1;   // what START asked main.cpp to run
+Screen suiteConfirmReturn=Screen::Home;
+unsigned suiteProgressPos=0,suiteProgressTotal=0;
+uint32_t suiteProgressEtaSec=0;
+constexpr uint32_t kSuiteGapTenths=24; // main.cpp kSuiteGapMs (2.4 s)
+size_t suiteCaseCount(int8_t cat){
+  if(cat<0)return kScenarioCount;
+  return deviceCategoryCaseCount(static_cast<DeviceCategory>(cat));
+}
+uint32_t suiteMinutes(size_t cases){
+  const uint32_t tenths=(uint32_t)cases*(durationSeconds*10u+kSuiteGapTenths);
+  return (tenths+599u)/600u; // round up to whole minutes
+}
+void openSuiteConfirm(int8_t cat,Screen back){
+  suiteConfirmCategory=cat;suiteConfirmReturn=back;
+  screen=Screen::SuiteConfirm;redraw=true;
+}
+// RETRY: select the case that failed (falls back to the current selection).
+bool startFailed(){return radioStartError[0]&&!radioStartingProfile[0];}
+
+// ---- Recent strip: the last few distinct cases run, one tap to re-run ----
+constexpr int kRecentY=24,kRecentH=16,kRecentX0=34,kRecentW=80,kRecentStep=86;
+size_t recentIdx[3]{};uint8_t recentN=0;bool recentShown=false;
+const struct HistoryEntry* historyAt(size_t rank);
+uint8_t collectRecent(){
+  recentN=0;
+  for(size_t rank=0;rank<8&&recentN<3;++rank){
+    const HistoryEntry* h=historyAt(rank);
+    if(!h)break;
+    const Scenario* sc=findScenario(h->id);
+    if(!sc)continue;
+    const size_t idx=(size_t)(sc-kScenarios);
+    bool dup=false;
+    for(uint8_t j=0;j<recentN;++j)dup=dup||recentIdx[j]==idx;
+    if(!dup)recentIdx[recentN++]=idx;
+  }
+  return recentN;
+}
+Cyd32UiAction retryFailedStart(){
+  if(failedProfile[0]){
+    const Scenario* s=findScenario(failedProfile);
+    if(s)selected=(size_t)(s-kScenarios);
+  }
+  return Cyd32UiAction::Run;
+}
 void footer(const char* a,const char* b,const char* c){
   button(8,kFooterY,96,kFooterH,a);
   if(b&&*b)button(112,kFooterY,96,kFooterH,b);
@@ -599,13 +651,17 @@ void rightStatus(bool emitting,uint32_t count){
   constexpr int kRightX=236,kRightY=183,kRightW=kW-kRightX,kRightH=15;
   lcd.fillRect(kRightX,kRightY,kRightW,kRightH,kBg);
   char text[24];
-  if(emitting)snprintf(text,sizeof(text),"%lus LEFT",(unsigned long)count);
+  // During a suite the slot shows where it is and roughly how long is left.
+  if(suiteProgressTotal)
+    snprintf(text,sizeof(text),"%u/%u ~%lum",suiteProgressPos,suiteProgressTotal,
+             (unsigned long)((suiteProgressEtaSec+59u)/60u));
+  else if(emitting)snprintf(text,sizeof(text),"%lus LEFT",(unsigned long)count);
   else snprintf(text,sizeof(text),"%u CASES",(unsigned)kScenarioCount);
   lcd.setTextFont(1);
   lcd.setTextSize(1);
   const int textX=kW-12-lcd.textWidth(text);
   // Both labels share y=186.  No glyph touches the separator at y=198.
-  label(textX,186,text,emitting?kPink:kVaporPink);
+  label(textX,186,text,suiteProgressTotal?kYellow:emitting?kPink:kVaporPink);
 }
 void countdownOnly(uint32_t count){
   // Only redraw the right status slot once per second, preserving mascot FPS.
@@ -757,7 +813,7 @@ void statusStrip(const char* active,bool suite){
   // A failed RUN must be visible where the user tapped, not only on the
   // Diagnostics page. Cleared by the next start attempt or a successful TX.
   const bool failed=!(active&&*active)&&!starting&&radioStartError[0];
-  label(12,186,active&&*active?"ON AIR":starting?"STARTING":failed?"START FAILED":
+  label(12,186,active&&*active?"ON AIR":starting?"STARTING":failed?"RETRY >":
         playlistRunning?(playlistPaused?"PAUSED":"PLAYLIST"):suite?"SUITE":"ACTIVITY >",
         active&&*active?kPink:(starting?kYellow:failed?kPink:kGreen));
   // Time control is an explicit tap target; it does not overlap the countdown.
@@ -939,12 +995,30 @@ void allocateSceneFrame(){
     (unsigned long)ESP.getFreeHeap(),(unsigned long)ESP.getMaxAllocHeap(),
     (unsigned)fullCreated,(unsigned long)afterFull,(unsigned long)largestFull);
 }
+// Hidden on air, during runs and whenever a speech bubble occupies the top
+// of the scene, so a tap can never hit a chip the user cannot see.
+void drawRecentStrip(const char* active,bool suite){
+  recentShown=false;
+  if(portraitMode||radioLocked(active,suite)||playlistRunning)return;
+  if(SqeBubble::visible(landscapeBubble,frameNow()))return;
+  if(!collectRecent())return;
+  for(uint8_t i=0;i<recentN;++i){
+    const int x=kRecentX0+i*kRecentStep;
+    char name[58]={0};
+    scenarioDeviceName(kScenarios[recentIdx[i]],name,sizeof(name));
+    lcd.fillRect(x,kRecentY,kRecentW,kRecentH,kBg);
+    lcd.drawRect(x,kRecentY,kRecentW,kRecentH,kPurple);
+    fit(x+3,kRecentY+4,name,kRecentW-6,kCyan,1);
+  }
+  recentShown=true;
+}
 void homeScreen(const char* active,uint32_t remaining,bool suite){
   const bool emitting=active&&*active;
   lcd.fillScreen(kBg);
   retroBackdrop();
   bigSquachy(emitting,suite);
   titleBar();
+  drawRecentStrip(active,suite);
   speechBubble(active,suite);
   // Status is in the bottom strip: no huge headline over the mascot.
   statusStrip(active,suite);
@@ -972,7 +1046,12 @@ void detailScreen(){
   if(c)scenarioDeviceName(*c,friendly,sizeof(friendly));
   fit(14,60,c?friendly:"NO PROFILE",292,kWhite,2);
   fit(14,96,c?c->id:"NONE",292,kCyan);
-  fit(14,121,c?c->expected:"NONE",292,kGreen);
+  // What SquachWatch should report: stock firmware and the fork can differ.
+  char expects[48];
+  if(c&&SquachForkExpect::differs(*c))
+    snprintf(expects,sizeof(expects),"STOCK: %s   FORK: %s",c->expected,SquachForkExpect::expected(*c));
+  else snprintf(expects,sizeof(expects),"EXPECTS: %s",c?c->expected:"NONE");
+  fit(14,121,expects,292,kGreen);
   const bool wifi=c&&(c->kind==Kind::WifiAp||c->kind==Kind::WifiRemoteId);
   char detail[64];
   // BLE advertises on all three primary advertising channels.
@@ -1224,7 +1303,8 @@ Cyd32UiAction touchPortrait(int x,int y,bool active,bool suite){
     return (active||suite||playlistRunning)?Cyd32UiAction::Stop:Cyd32UiAction::Run;
   if(playlistRunning)
     return playlistPaused?Cyd32UiAction::PlaylistResume:Cyd32UiAction::PlaylistPause;
-  return (active||suite)?Cyd32UiAction::None:Cyd32UiAction::Suite;
+  if(!(active||suite))openSuiteConfirm(-1,Screen::Home);
+  return Cyd32UiAction::None;
 }
 
 void batteryCalibrationScreen(){
@@ -1289,7 +1369,7 @@ const char* const menuTitles[kMenuEntries]={
  "HEALTH / DIAGNOSTICS","SETTINGS","SQUACHY OUTFITS",
  "OTA UPDATES","TX ACTIVITY","HELP","RECOVERY","BACKGROUNDS"};
 const char* const menuHints[kMenuEntries]={
- "362 SYNTHETIC CASES","A-Z CASE FILTER","SAVED SIGNALS","LAST TRANSMISSIONS",
+ "BROWSE BY DEVICE TYPE","A-Z CASE FILTER","SAVED SIGNALS","LAST TRANSMISSIONS",
  "HEAP, RADIO, UPTIME","DISPLAY, ROTATION, THEME","COSTUMES AND ANIMATION",
  "FIRMWARE UPDATE STATUS","DRIVER EVENTS","USAGE AND SAFETY","BOOT AND TOUCH","TEN SCENES"};
 void mainMenuScreen(){
@@ -1356,10 +1436,14 @@ void backgroundsScreen(){
 }
 void otaInfoScreen(){
   lcd.fillScreen(kBg);titleBar();label(12,25,"FIRMWARE / OTA",kVaporPink,2);
-  label(12,59,"OTA UNAVAILABLE ON THIS BUILD",kYellow);
-  label(12,83,"CURRENT: HUGE_APP PARTITION",kCyan);
-  label(12,107,"NO SAFE SECOND APP SLOT",kWhite);
-  label(12,131,"USE LAB WEB FLASHER OVER USB",kWhite);
+  // Which build is on this board, without a serial monitor.
+  char sha[9];sqeShortSha(sha);
+  char version[40];snprintf(version,sizeof(version),"%s  BUILD %s",SQE_FIRMWARE_VERSION,sha);
+  fit(12,47,version,296,kWhite);
+  label(12,72,"OTA UNAVAILABLE ON THIS BUILD",kYellow);
+  label(12,93,"CURRENT: HUGE_APP PARTITION",kCyan);
+  label(12,111,"NO SAFE SECOND APP SLOT",kWhite);
+  label(12,132,"USE LAB WEB FLASHER OVER USB",kWhite);
   label(12,156,"DO NOT FLASH WHILE TX ACTIVE",kGreen);
   label(12,180,"DUAL SLOT OTA NEEDS BUILD GATE",kMuted);
   footer("BACK","HELP","HOME");
@@ -1551,13 +1635,41 @@ void categoriesScreen(){
   label(12,199,pages,kMuted);
   footer("BACK","< PREV","NEXT >");
 }
+void suiteConfirmScreen(){
+  lcd.fillScreen(kBg);
+  titleBar();
+  const size_t cases=suiteCaseCount(suiteConfirmCategory);
+  char line[64];
+  if(suiteConfirmCategory<0)snprintf(line,sizeof(line),"RUN ALL %u CASES?",(unsigned)cases);
+  else snprintf(line,sizeof(line),"RUN ALL %s?",
+                deviceCategoryName(static_cast<DeviceCategory>(suiteConfirmCategory)));
+  fit(12,30,line,296,kVaporPink,2);
+  snprintf(line,sizeof(line),"%u CASES  -  ABOUT %lu MIN",(unsigned)cases,
+           (unsigned long)suiteMinutes(cases));
+  fit(12,70,line,296,kCyan,2);
+  snprintf(line,sizeof(line),"%us EACH + 2.4s GAPS (CHANGE WITH TX TIME)",(unsigned)durationSeconds);
+  fit(12,104,line,296,kMuted,1);
+  label(12,126,"STOP ENDS THE RUN AT ANY TIME",kYellow);
+  label(12,146,"SYNTHETIC LAB SIGNALS ONLY",kMuted);
+  footer("CANCEL","","START");
+}
+Cyd32UiAction touchSuiteConfirm(int x,int y){
+  if(y<kFooterY)return Cyd32UiAction::None;
+  if(x<108){screen=suiteConfirmReturn;redraw=true;return Cyd32UiAction::None;}
+  if(x<213)return Cyd32UiAction::None;
+  suiteRequestCategory=suiteConfirmCategory;
+  screen=Screen::Home;redraw=true;
+  return Cyd32UiAction::Suite;
+}
 void libraryScreen(const char* active,bool suite){
   lcd.fillScreen(kBg);
   titleBar();
   char header[52];
   snprintf(header,sizeof(header),"%s  %u CASES",deviceCategoryName(category),
            (unsigned)totalMatches());
-  fit(8,23,header,301,kVaporPink,2);
+  fit(8,23,header,206,kVaporPink,2);
+  // Runs every case in this device family after a confirm step.
+  button(222,22,90,20,"RUN ALL",false,radioLocked(active,suite));
   for(size_t row=0;row<4;++row){
     size_t raw=0;
     const Scenario* s=atRank(page*4+row,&raw);
@@ -1635,10 +1747,19 @@ Cyd32UiAction touchHome(int x,int y,bool active,bool suite){
       return playlistPaused?Cyd32UiAction::PlaylistResume:Cyd32UiAction::PlaylistPause;
     if(active||suite)return Cyd32UiAction::None; // TESTS and SUITE are inert on air
     if(x<108){openedFromMainMenu=false;quickFromCategories=false;screen=Screen::Categories;redraw=true;return Cyd32UiAction::None;}
-    return Cyd32UiAction::Suite;
+    openSuiteConfirm(-1,Screen::Home); // a ~90 minute run needs a second tap
+    return Cyd32UiAction::None;
   }
   if(!active&&!suite&&x<93&&y>=183&&y<199){
+    if(startFailed())return retryFailedStart(); // label reads "RETRY >"
     screen=Screen::Activity;redraw=true;return Cyd32UiAction::None;
+  }
+  // Recent cases: one tap re-runs (only while the chips are drawn).
+  if(recentShown&&y>=kRecentY&&y<kRecentY+kRecentH){
+    for(uint8_t i=0;i<recentN;++i){
+      const int cx=kRecentX0+i*kRecentStep;
+      if(x>=cx&&x<cx+kRecentW){selected=recentIdx[i];return Cyd32UiAction::Run;}
+    }
   }
   if(!active && !suite && x>=230 && y>=199 && y<214){
     screen=Screen::Details;redraw=true;return Cyd32UiAction::None;
@@ -1675,6 +1796,10 @@ Cyd32UiAction touchCategories(int x,int y){
   return Cyd32UiAction::None;
 }
 Cyd32UiAction touchLibrary(int x,int y,bool active){
+  if(y>=20&&y<44&&x>=218){
+    if(!active&&!playlistRunning)openSuiteConfirm((int8_t)category,Screen::Library);
+    return Cyd32UiAction::None;
+  }
   if(y>=kFooterY){
     if(x<108){screen=Screen::Categories;redraw=true;return Cyd32UiAction::None;}
     if(x<213){if(page>0){--page;firstSelected();redraw=true;}return Cyd32UiAction::None;}
@@ -1944,7 +2069,8 @@ void portraitPage(const char* active,uint32_t remaining,bool suite){
     screen==Screen::Duration?"TX TIME":screen==Screen::Details?"DETAILS":
     screen==Screen::Diagnostics?"HEALTH":screen==Screen::OtaInfo?"OTA":
     screen==Screen::Activity?"TX ACTIVITY":screen==Screen::Evidence?"EVIDENCE":
-    screen==Screen::Help?"HELP":screen==Screen::Identity?"IDENTITY":"RECOVERY";
+    screen==Screen::Help?"HELP":screen==Screen::Identity?"IDENTITY":
+    screen==Screen::SuiteConfirm?"RUN ALL?":"RECOVERY";
   // HOME is already evident from the main scene; printing "HOME" here
   // was an unexplained extra line above the SquachWatch background.
   char libraryTitle[48];
@@ -1963,6 +2089,23 @@ void portraitPage(const char* active,uint32_t remaining,bool suite){
     label(195,43,filterInfo,kYellow);
   }
   if(screen==Screen::Favorites)label(151,43,"RUN LIST",kGreen);
+  if(screen==Screen::SuiteConfirm){
+    const size_t cases=suiteCaseCount(suiteConfirmCategory);
+    char line[48];
+    fit(12,72,suiteConfirmCategory<0?"WHOLE CATALOG":
+        deviceCategoryName(static_cast<DeviceCategory>(suiteConfirmCategory)),216,kCyan,2);
+    snprintf(line,sizeof(line),"%u CASES",(unsigned)cases);
+    fit(12,108,line,216,kWhite,2);
+    snprintf(line,sizeof(line),"ABOUT %lu MIN",(unsigned long)suiteMinutes(cases));
+    fit(12,136,line,216,kWhite,2);
+    snprintf(line,sizeof(line),"%us EACH + 2.4s GAPS",(unsigned)durationSeconds);
+    label(12,172,line,kMuted);
+    label(12,192,"STOP ENDS THE RUN ANY TIME",kYellow);
+    label(12,212,"SYNTHETIC LAB SIGNALS ONLY",kMuted);
+    button(3,287,74,30,"CANCEL");
+    button(163,287,74,30,"START");
+    return;
+  }
   if(screen==Screen::Home){
     // Keep the same Squachy and selected profile when rotating to portrait.
     lcd.fillRect(0,60,240,156,lcd.color565(3,4,16));
@@ -2035,7 +2178,7 @@ void portraitPage(const char* active,uint32_t remaining,bool suite){
     fit(12,246,current?current->id:"NO PROFILE",216,kCyan);
     char status[42];
     const bool failed=!(active&&*active)&&!radioStartingProfile[0]&&radioStartError[0];
-    if(failed)snprintf(status,sizeof(status),"FAILED: %s",radioStartError);
+    if(failed)snprintf(status,sizeof(status),"RETRY: %s",radioStartError);
     else snprintf(status,sizeof(status),active&&*active?"TX %lus LEFT":"TX TIME %us",
              (unsigned long)(active&&*active?(remaining+999)/1000:durationSeconds));
     fit(12,267,status,216,failed?kPink:active&&*active?kGreen:kYellow);
@@ -2128,7 +2271,13 @@ void portraitPage(const char* active,uint32_t remaining,bool suite){
     }else if(screen==Screen::Details){
       const Scenario* c=selected<kScenarioCount?&kScenarios[selected]:nullptr;
       if(i==0){head="SELECTED SIGNAL";sub=c?c->id:"NONE";}
-      if(i==1){head="EXPECTED CLASS";sub=c?c->expected:"NONE";}
+      if(i==1){
+        head="EXPECTED CLASS";sub=c?c->expected:"NONE";
+        if(c&&SquachForkExpect::differs(*c)){
+          snprintf(value,sizeof(value),"STOCK %s / FORK %s",c->expected,SquachForkExpect::expected(*c));
+          sub=value;
+        }
+      }
       if(i==2){head="FAVORITE - TAP TO TOGGLE";
         sub=c&&isFavorite(selected)?"SAVED":"NOT SAVED";}
       if(i==3){head="DURATION";snprintf(value,sizeof(value),"%u SECONDS",durationSeconds);sub=value;}
@@ -2162,9 +2311,13 @@ void portraitPage(const char* active,uint32_t remaining,bool suite){
       if(i==2)sub="TAP TO RE-RUN 5 POINTS";
       if(i==3)sub="USE LAB USB FLASHER";
     }else if(screen==Screen::OtaInfo){
-      static const char* labels[]={"OTA STATUS","PARTITION","SAFE UPDATE SLOT","INSTALL METHOD"};
-      static const char* values[]={"UNAVAILABLE","HUGE_APP SINGLE SLOT","NOT AVAILABLE","USB WEB FLASHER"};
+      static const char* labels[]={"FIRMWARE","OTA STATUS","SAFE UPDATE SLOT","INSTALL METHOD"};
+      static const char* values[]={"","UNAVAILABLE","NOT AVAILABLE","USB WEB FLASHER"};
       head=labels[i];sub=values[i];
+      if(i==0){
+        char sha[9];sqeShortSha(sha);
+        snprintf(value,sizeof(value),"%s  %s",SQE_FIRMWARE_VERSION,sha);sub=value;
+      }
     }else if(screen==Screen::Help){
       static const char* labels[]={"CHOOSE SIGNAL","CHECK PROFILE","RUN TX","STOP TX"};
       head=labels[i];sub=i==0?"TESTS / QUICK FIND":i==1?"DETAILS":i==2?"3-30 SECONDS":"ANYTIME";
@@ -2180,6 +2333,9 @@ void portraitPage(const char* active,uint32_t remaining,bool suite){
   if(screen==Screen::Home&&active&&*active){
     char left[24];snprintf(left,sizeof(left),"%lus LEFT",(unsigned long)((remaining+999)/1000));
     label(10,267,left,kGreen);
+  }else if(screen==Screen::Library){
+    // Portrait has no room in the title row, so RUN ALL takes this line.
+    label(10,267,"RUN ALL IN THIS CATEGORY >",radioLocked(active,suite)?kMuted:kGreen);
   }else if(screen!=Screen::MainMenu)label(10,267,"ROTATE: TOP-RIGHT",kMuted);
   button(3,287,74,30,screen==Screen::Home?"TESTS":"BACK");
   // Permit menu navigation during bounded TX without hiding STOP.
@@ -2252,11 +2408,24 @@ Cyd32UiAction portraitTap(int x,int y,bool active,bool suite){
       if(x<160)return active||suite||playlistRunning?Cyd32UiAction::Stop:Cyd32UiAction::Run;
       if(playlistRunning)return playlistPaused?Cyd32UiAction::PlaylistResume:Cyd32UiAction::PlaylistPause;
       if(active||suite)return Cyd32UiAction::None; // never restart a suite mid-test
-      return Cyd32UiAction::Suite;
+      openSuiteConfirm(-1,Screen::Home);
+      return Cyd32UiAction::None;
     }
     if(y>=80&&y<204){petUntil=millis()+1600;redraw=true;}
     else if(y>=240&&y<263){screen=Screen::Details;redraw=true;}
-    else if(y>=263&&y<287){screen=Screen::Duration;redraw=true;}
+    else if(y>=263&&y<287){
+      if(!active&&!suite&&startFailed())return retryFailedStart();
+      screen=Screen::Duration;redraw=true;
+    }
+    return Cyd32UiAction::None;
+  }
+  if(screen==Screen::SuiteConfirm){
+    if(y>=287&&x<80){screen=suiteConfirmReturn;redraw=true;}
+    else if(y>=287&&x>=160)return touchSuiteConfirm(250,kFooterY+5);
+    return Cyd32UiAction::None;
+  }
+  if(screen==Screen::Library&&y>=262&&y<286){
+    if(!active&&!suite&&!playlistRunning)openSuiteConfirm((int8_t)category,Screen::Library);
     return Cyd32UiAction::None;
   }
   if(screen==Screen::QuickFilter&&y>=29&&y<65&&x>=170){
@@ -2407,6 +2576,11 @@ void cyd32UiSetRadioStarting(const char* scenarioId){
   redraw=true;
 }
 void cyd32UiSetRadioError(const char* stage){
+  // Remember which case failed so RETRY re-runs that one, even if the
+  // highlighted selection changes before the user taps it.
+  if(stage&&*stage&&radioStartingProfile[0])
+    snprintf(failedProfile,sizeof(failedProfile),"%s",radioStartingProfile);
+  if(!stage||!*stage)failedProfile[0]='\0';
   radioStartingProfile[0]='\0';
   snprintf(radioStartError,sizeof(radioStartError),"%s",stage?stage:"");
   redraw=true;
@@ -2651,6 +2825,7 @@ Cyd32UiAction cyd32UiTick(const char* active,uint32_t remaining,bool suite){
     else if(screen==Screen::Outfits)outfitScreen();
     else if(screen==Screen::Backgrounds)backgroundsScreen();
     else if(screen==Screen::OtaInfo)otaInfoScreen();
+    else if(screen==Screen::SuiteConfirm)suiteConfirmScreen();
     else libraryScreen(active,suite);
     lastCount=(active&&*active)?((remaining+999)/1000):UINT32_MAX;
     portraitLastCount=(active&&*active)?((remaining+999)/1000):UINT32_MAX;
@@ -2870,6 +3045,7 @@ Cyd32UiAction cyd32UiTick(const char* active,uint32_t remaining,bool suite){
     else if(screen==Screen::Evidence)action=touchEvidence(x,y);
     else if(screen==Screen::QuickFilter)action=touchQuickFilter(x,y);
     else if(screen==Screen::Portrait)action=touchPortrait(x,y,active&&*active,suite);
+    else if(screen==Screen::SuiteConfirm)action=touchSuiteConfirm(x,y);
     else action=touchLibrary(x,y,active&&*active);
     lastPress=now;
     // Only navigation/state changes request a full repaint. Every other
@@ -2998,6 +3174,10 @@ void cyd32UiStreamState(const char* activeId,uint32_t remainingMs,
   }
 }
 size_t cyd32UiFavoriteCount(){return favoriteCount();}
+int cyd32UiSuiteCategory(){return suiteRequestCategory;}
+void cyd32UiSetSuiteProgress(unsigned position,unsigned total,uint32_t etaSeconds){
+  suiteProgressPos=position;suiteProgressTotal=total;suiteProgressEtaSec=etaSeconds;
+}
 const Scenario* cyd32UiFavoriteAt(size_t rank){return favoriteAt(rank);}
 void cyd32UiSetPlaylistState(bool running,bool paused,unsigned index,unsigned total){
   if(playlistRunning!=running||playlistPaused!=paused||playlistIndex!=index||playlistTotal!=total){

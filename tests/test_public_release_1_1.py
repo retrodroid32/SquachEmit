@@ -13,7 +13,9 @@ TAGS=('CYD32-ST7798','WAVESHARE-C5-28','ESP32-S3')
 class PublicReleaseTests(unittest.TestCase):
     def test_mainline_version_is_visible_on_every_board(self):
         source=(ROOT/'src/main.cpp').read_text(encoding='utf-8')
-        self.assertIn('#define SQE_FIRMWARE_VERSION "%s"'%MAINLINE,source)
+        info=(ROOT/'include/sqe_build_info.h').read_text(encoding='utf-8')
+        self.assertIn('#define SQE_FIRMWARE_VERSION "%s"'%MAINLINE,info)
+        self.assertIn('#include "sqe_build_info.h"',source)
         for board in ('ESP32-C5-Waveshare-2.8','ESP32-2432S032R-ST7798','ESP32-S3'):
             self.assertIn('"BOOT,SquachEmit," SQE_FIRMWARE_VERSION ",%s'%board,source)
         self.assertEqual(source.count('"BOOT,SquachEmit," SQE_FIRMWARE_VERSION'),3)

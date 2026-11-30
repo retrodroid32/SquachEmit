@@ -273,7 +273,7 @@ def build(source_manifest: Path, output: Path) -> dict:
     if not isinstance(data.get('sources'),list): raise ValueError('sources must be a list')
     if output.exists(): shutil.rmtree(output)
     output.mkdir(parents=True)
-    for filename in ('index.html','style.css','app.js'):
+    for filename in ('index.html','style.css','version-check.js','app.js'):
         shutil.copyfile(SOURCE/filename, output/filename)
     publish_workbench(output)
     (output/'.nojekyll').write_bytes(b'')
