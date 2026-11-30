@@ -761,15 +761,18 @@
       if(!batch.active||batch.current!==current)return;
       current.verifiedReceiver=!!(trial&&core.status(trial,catalog)!=='UNTESTED'&&
         core.status(trial,catalog)!=='EXCLUDED');
-      // Retry only incomplete LOG transport, not a healthy silent receiver.
-      // Silence never proves NONE. Preserve the original trial in the ledger.
+      // Retry incomplete LOG transport or a positive case without a verified
+      // exact-MAC hit, even when LOG snapshots arrived normally. Never infer
+      // NONE from silence and never replace the original trial in the ledger.
       const missingTransport=!!(trial&&(!trial._baseline||!trial._logSnapshots));
-      if(!batch.receiverLogUnavailable&&!current.verifiedReceiver&&missingTransport&&
+      const expected=(catalog[current.id]||{}).expected;
+      const missingPositive=!!(expected&&expected!=='NONE'&&(!trial||!trial._autoHit));
+      if(!batch.receiverLogUnavailable&&!current.verifiedReceiver&&(missingTransport||missingPositive)&&
          batch.evidenceRetryIndex!==batch.index&&!batch.pauseRequested&&
          devices.emitter.port&&devices.receiver.port&&ui.authorization.checked){
         batch.evidenceRetryIndex=batch.index;
         batch.current=null;devices.receiver.preRun=null;
-        batch.message='Incomplete receiver LOG for '+current.id+
+        batch.message=(missingTransport?'Incomplete receiver LOG for ':'No verified exact-MAC detection for ')+current.id+
           '; retrying once after cooldown. Original trial retained.';
         updateButtons();
         batch.timer=setTimeout(function(){
@@ -1572,7 +1575,7 @@
     if(!liveLogsPaused)scheduleLogViews();
   });
   ui.exportRawLogs.addEventListener('click',function(){
-    var out=['SquachEmit Workbench R14.56 raw serial logs · '+new Date().toISOString()];
+    var out=['SquachEmit Workbench R14.57 raw serial logs · '+new Date().toISOString()];
     ['emitter','receiver'].forEach(function(role){
       var d=devices[role];
       out.push('\n--- '+role.toUpperCase()+' (earlier characters discarded: '+(d.raw?d.raw.dropped:0)+') ---\n'+rawText(d,RAW_LOG_LIMIT));

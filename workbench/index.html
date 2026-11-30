@@ -6,15 +6,15 @@
   <meta name="theme-color" content="#0b1120">
   <meta name="description" content="SquachEmit Detection Workbench: pair transmitter truth with independently observed SquachWatch detections.">
   <title>SquachEmit // Detection Workbench</title>
-  <link rel="stylesheet" href="./style.css?v=r14-56-public">
-  <script src="./core.js?v=r14-56-public" defer></script>
+  <link rel="stylesheet" href="./style.css?v=r14-57-public">
+  <script src="./core.js?v=r14-57-public" defer></script>
   <script src="./runner-v2.js?v=r14-40-369" defer></script>
-  <script src="./app.js?v=r14-56-public" defer></script>
+  <script src="./app.js?v=r14-57-public" defer></script>
 </head>
 <body>
   <header class="topbar">
     <a class="brand" href="../"><span class="mark">◈</span> SQUACH<span>EMIT</span></a>
-    <div class="product-tag">DETECTION <b>WORKBENCH</b> <span class="tag">R14.56 / 369</span></div>
+    <div class="product-tag">DETECTION <b>WORKBENCH</b> <span class="tag">R14.57 / 369</span></div>
     <nav><a href="../">Firmware Installer</a><a href="https://github.com/retrodroid32/SquachEmit" target="_blank" rel="noopener noreferrer">Source</a></nav>
   </header>
   <main>
@@ -69,7 +69,7 @@
           <progress id="batchProgress" max="369" value="0"></progress>
           <p id="batchCount" class="batch-meta" role="status">0 / 369 completed</p>
           <div id="batchCurrent" class="casebox">Ready to run. Connect both devices and check authorized testing first.</div>
-          <p class="footnote">Keep the browser awake, both USB connections open, and RF testing attended. A USB disconnection stops the sequence; a missing TRUTH END halts automation with a checkpoint at the unconfirmed case. After successful transmitter END, the Workbench allows up to five seconds for receiver evidence. Missing baseline or LOG snapshots trigger at most one retry per case (original trial retained), except in explicit transmitter-only mode. No receiver detection is ever invented from silence. Checkpoints save queue progress but not detection evidence. Restoring requires an explicit operator action, connected hardware and fresh receiver baseline; no automatic RF transmission on page load. Export your CSV before closing.</p>
+          <p class="footnote">Keep the browser awake, both USB connections open, and RF testing attended. A USB disconnection stops the sequence; a missing TRUTH END halts automation with a checkpoint at the unconfirmed case. After successful transmitter END, the Workbench allows up to five seconds for receiver evidence. Missing baseline or LOG snapshots, or a positive scenario without a verified exact-MAC detection, trigger at most one retry per case (original trial retained), except in explicit transmitter-only mode. No receiver detection is ever invented from silence. Checkpoints save queue progress but not detection evidence. Restoring requires an explicit operator action, connected hardware and fresh receiver baseline; no automatic RF transmission on page load. Export your CSV before closing.</p>
         </section>
 
         <label class="loglabel" for="emitLog">Transmitter serial log</label>
