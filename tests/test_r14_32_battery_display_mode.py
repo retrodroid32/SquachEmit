@@ -45,7 +45,7 @@ class BatteryDisplayModeTests(unittest.TestCase):
         self.assertIn("SqeBatteryCalibration::lipoPercent(adjusted)",self.src)
         self.assertIn("setBatteryOffsetMv(0);",self.src)
         self.assertIn("SqeBatteryCalibration::correctedMv(batteryMillivolts,batteryOffsetMv)",self.src)
-        self.assertIn("3.20 V or below = 0%",(ROOT/"docs"/"R14_31_BATTERY_VOLTAGE_CALIBRATION.md").read_text())
+        self.assertIn("| Percent | 0 | 5 | 10 | 15 | 25 | 45 | 65 | 80 | 92 | 100 |",(ROOT/"docs"/"R14_31_BATTERY_VOLTAGE_CALIBRATION.md").read_text())
         
 
 if __name__=="__main__":

@@ -32,6 +32,7 @@ percentage.
   resting reading. The board has no charge-status pin, so it can't tell.
 - **No battery, USB plugged in:** the charger output alone can read as a
   near-full battery. Ignore the percentage without a battery fitted.
+
 This voltage-based estimate is **not true battery state-of-charge**,
 especially while USB charging or under RF load.
 
