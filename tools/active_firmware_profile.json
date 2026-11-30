@@ -3,51 +3,48 @@
   "scenario_count": 369,
   "firmware_sources": {
     "SquachEmit.ino": "90b4205813a2f7885bc1e12ce7431eebf7249f45",
-    "include": "e481ff2164f253601c65c439c2051115b091c9c2",
+    "include": "0bb3b5efd92e3bd066156947d8234f04db17cb5e",
     "lib": "bbb71a1b441d98f3ada5d709c4b67a1c3395d161",
     "platformio.ini": "c3ff3725248b4c67d60da6903982515031c501f6",
-    "src": "da98944480e1036c4e6bf9b6de8e30ce9d36d077"
+    "src": "3f03e8898de9b9b33420164903b7340e525fd290"
   },
   "builds": {
     "cyd32-st7798": {
-      "title": "SquachEmit v1.2.0 CYD 3.2 — 369 RF Cases, Category Runs & Faster Testing",
-      "version": "v1.2.0 PUBLIC · MAINLINE · 369 cases",
-      "summary": "v1.2.0 public release: RUN ALL per device category with a confirm screen (count + time), live suite progress on Home, RETRY after a failed start, last-three recent cases on Home, stock vs fork expectations on Details, vendor-first case names and the build shown on the Firmware screen. Also: SUITE can't restart mid-test, portrait buttons match their actions, favorites overflow fixed, unique per-board addresses, 7 fork-only cases. 369 bounded synthetic cases; physical receiver validation pending. SHA-256 multi-part CYD 3.2 flashing.",
+      "title": "SquachEmit v1.3.0-dev CYD 3.2 LAB — 369 RF Cases, Resume, A–Z Jump & Touch Test",
+      "version": "v1.3.0-dev LAB · MAINLINE · 369 cases",
+      "summary": "v1.3.0-dev LAB on top of the v1.2.0 release: an interrupted suite can RESUME after power loss (never on its own), libraries are A–Z by name with JUMP A-Z, Settings > SCREEN & TOUCH adds landscape calibration, a 5-target touch test and dimming during tests, 5 brightness levels and longer idle-dim times, and a first-run tour (replay from HELP). 369 bounded synthetic cases; physical receiver validation pending. SHA-256 multi-part CYD 3.2 flashing.",
       "highlights": [
-        "RUN ALL on a category's library page runs one device family; SUITE and RUN ALL confirm the case count and time first.",
-        "Home shows suite progress and time left, offers your last three cases as one-tap chips, and RETRY after a failed start.",
-        "Details shows what stock and fork SquachWatch should report; vendor-prefix cases read like 'Wyze camera D03F27'.",
-        "Serial: FIND <text>, RUN <n>, SUITE <category>, VERSION; the Firmware screen and BUILD report the exact commit.",
-        "SUITE can't restart mid-test; portrait buttons show their real action; portrait HEALTH/MENU display fixes.",
-        "Fixed a favorites memory overflow for cases 256–361; unique on-air addresses per board (all addresses change once).",
-        "Adds the 7 fork-only cases; 369 bounded synthetic cases; physical receiver pass/fail unverified."
+        "RESUME: if power drops mid-suite, the next boot offers RESUME / LATER / DISCARD and re-sends the case that was cut off. Nothing transmits until you tap RESUME.",
+        "Libraries list each device family A–Z by the name on screen; JUMP A-Z (landscape button, portrait RUN ALL line) opens a letter grid.",
+        "Settings > MORE > SCREEN & TOUCH: calibrate landscape or portrait touch, then a 5-target touch test shows how far off taps land.",
+        "Backlight 20–100% in five steps; idle dim after 30 s, 1 or 5 min; optional dimming during long tests (the waking tap never hits STOP).",
+        "First-run tour on a fresh board (three pages); replay any time from HELP > SHOW THE TOUR.",
+        "Serial RESUME / RESUME DISCARD; boot reports SUITE,RESUMABLE when a run was cut short.",
+        "369 bounded synthetic cases; LAB build, physical receiver pass/fail and new screens not yet verified on hardware."
       ]
     },
     "c5-waveshare-28": {
-      "title": "SquachEmit v1.2.0 Waveshare ESP32-C5 2.8 — 369 RF Cases, Unique Board Identities",
-      "version": "v1.2.0 PUBLIC · MAINLINE · 369 cases",
-      "summary": "v1.2.0 public release: gives each board unique synthetic BLE/Wi-Fi addresses (two emitters from one batch no longer collide; all addresses change once) and hardens serial RUN parsing. 369 bounded synthetic cases incl. 7 fork-only fixtures; physical receiver validation pending. SHA-256 multi-part flashing for Waveshare ESP32-C5 2.8.",
+      "title": "SquachEmit v1.3.0-dev Waveshare ESP32-C5 2.8 LAB — 369 RF Cases, Resume After Power Loss",
+      "version": "v1.3.0-dev LAB · MAINLINE · 369 cases",
+      "summary": "v1.3.0-dev LAB on top of the v1.2.0 release: a suite cut short by power loss or a reset is reported at boot (SUITE,RESUMABLE) and continues with serial RESUME, re-sending the case that was cut off; RESUME DISCARD forgets it. Nothing transmits on boot. 369 bounded synthetic cases; physical receiver validation pending. SHA-256 multi-part flashing for Waveshare ESP32-C5 2.8.",
       "highlights": [
-        "Serial: FIND <text>, RUN <n>, SUITE <category> (one device family) and VERSION; BUILD reports the exact CI commit for the Workbench.",
-        "Adds the 7 fork-only cases (Inspired Flight and ZeroZero drone OUIs; BT04, JDY-09, JDY-10, JDY-17, SPP-C serial-module names), so the Workbench can run all 369.",
-        "Touch SUITE is ignored while a test or suite is running, so it cannot restart the suite mid-test.",
-        "Unique on-air addresses per board: two emitters from the same production batch no longer transmit identical BLE/Wi-Fi MACs (all addresses change once versus v1.1.0).",
-        "Vendor-prefix Wi-Fi cases carry the board's own NIC bytes as the synthetic suffix.",
-        "Boot banner, VERSION and BUILD report v1.2.0 and the exact CI commit; the public release after the 172-case v1.1.0.",
-        "369 bounded synthetic BLE/Wi-Fi cases; physical receiver pass/fail not verified for every case; no automatic RF transmission."
+        "Serial RESUME continues an interrupted suite from the case that was cut off; RESUME DISCARD forgets it; boot only reports it.",
+        "A finished, stopped or replaced suite leaves nothing behind; only a power loss or reset can be resumed.",
+        "Same catalog check as the Workbench: a saved run is ignored after a firmware update changes the case list.",
+        "Boot banner, VERSION and BUILD report v1.3.0-dev and the exact CI commit.",
+        "369 bounded synthetic BLE/Wi-Fi cases; LAB build, physical receiver pass/fail not verified for every case; no automatic RF transmission."
       ]
     },
     "s3-devkit": {
-      "title": "SquachEmit v1.2.0 ESP32-S3 DevKit — 369 RF Cases, Unique Board Identities",
-      "version": "v1.2.0 PUBLIC · MAINLINE · 369 cases",
-      "summary": "v1.2.0 public release: gives each board unique synthetic BLE/Wi-Fi addresses (two emitters from one batch no longer collide; all addresses change once) and hardens serial RUN parsing. 369 bounded synthetic cases incl. 7 fork-only fixtures; physical receiver validation pending. SHA-256 multi-part flashing for ESP32-S3 DevKit.",
+      "title": "SquachEmit v1.3.0-dev ESP32-S3 DevKit LAB — 369 RF Cases, Resume After Power Loss",
+      "version": "v1.3.0-dev LAB · MAINLINE · 369 cases",
+      "summary": "v1.3.0-dev LAB on top of the v1.2.0 release: a suite cut short by power loss or a reset is reported at boot (SUITE,RESUMABLE) and continues with serial RESUME, re-sending the case that was cut off; RESUME DISCARD forgets it. Nothing transmits on boot. 369 bounded synthetic cases; physical receiver validation pending. SHA-256 multi-part flashing for ESP32-S3 DevKit.",
       "highlights": [
-        "Serial: FIND <text>, RUN <n>, SUITE <category> (one device family) and VERSION; BUILD reports the exact CI commit for the Workbench.",
-        "Adds the 7 fork-only cases (Inspired Flight and ZeroZero drone OUIs; BT04, JDY-09, JDY-10, JDY-17, SPP-C serial-module names), so the Workbench can run all 369.",
-        "Unique on-air addresses per board: two emitters from the same production batch no longer transmit identical BLE/Wi-Fi MACs (all addresses change once versus v1.1.0).",
-        "Vendor-prefix Wi-Fi cases carry the board's own NIC bytes as the synthetic suffix.",
-        "Boot banner, VERSION and BUILD report v1.2.0 and the exact CI commit; the public release after the 172-case v1.1.0.",
-        "369 bounded synthetic BLE/Wi-Fi cases; physical receiver pass/fail not verified for every case; no automatic RF transmission."
+        "Serial RESUME continues an interrupted suite from the case that was cut off; RESUME DISCARD forgets it; boot only reports it.",
+        "A finished, stopped or replaced suite leaves nothing behind; only a power loss or reset can be resumed.",
+        "Same catalog check as the Workbench: a saved run is ignored after a firmware update changes the case list.",
+        "Boot banner, VERSION and BUILD report v1.3.0-dev and the exact CI commit.",
+        "369 bounded synthetic BLE/Wi-Fi cases; LAB build, physical receiver pass/fail not verified for every case; no automatic RF transmission."
       ]
     }
   }
