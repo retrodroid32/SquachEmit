@@ -140,6 +140,7 @@ int8_t batteryPercent=-1; // only used to gate settled ADC validity
 int16_t batteryOffsetMv=0; // NVS battery-side voltage correction
 bool batteryDisplayVolts=false; // false: %, true: V; persists across restarts
 uint32_t lastBatterySample=0;
+uint32_t lastBatteryRadioAt=0; // last time a radio was on (see quietForSample)
 uint32_t lastClockMinute=UINT32_MAX;
 bool portraitCalibrated=false,portraitMode=false;
 // SquachWatch five-target affine fit, stored separately from old TFT_eSPI blob.
@@ -235,6 +236,13 @@ void sampleBattery(){
   // Allow ESP32 supply, RF and the 50k-ohm equivalent divider to settle.
   if(now<3000u)return;
 #if defined(ARDUINO_ARCH_ESP32)
+  const bool radio=onAirIndicator||txDriverActive;
+  if(radio)lastBatteryRadioAt=now?now:1u;
+  if(!SqeBattery::quietForSample(radio,now,lastBatteryRadioAt)){
+    // Discard any window a transmission interrupted; keep the last value.
+    batteryAdcCollecting=false;
+    return;
+  }
   if(!batteryAdcCollecting){
     // Startup: acquire four separate 32-sample windows before showing
     // any percentage. Later, refresh every 15 seconds as before.
@@ -256,11 +264,11 @@ void sampleBattery(){
   const bool valid=batteryMeter.accept(batteryAdcSamples);
   batteryMillivolts=batteryMeter.filteredMillivolts;
   batteryPercent=batteryMeter.displayedPercent;
-  Serial.printf("CYD32,BATTERY,raw_mV=%u,filtered_mV=%u,offset_mV=%d,corrected_mV=%u,linear_pct=%u,spread_mV=%u,core_spread_mV=%u,valid=%u,consensus_windows=%u,unstable_windows=%u\n",
+  Serial.printf("CYD32,BATTERY,raw_mV=%u,filtered_mV=%u,offset_mV=%d,corrected_mV=%u,lipo_pct=%u,spread_mV=%u,core_spread_mV=%u,valid=%u,consensus_windows=%u,unstable_windows=%u\n",
     (unsigned)batteryMeter.rawMillivolts,
     (unsigned)batteryMeter.filteredMillivolts,
     (int)batteryOffsetMv,(unsigned)correctedBatteryMv(),
-    (unsigned)SqeBatteryCalibration::linearPercent(correctedBatteryMv()),
+    (unsigned)SqeBatteryCalibration::lipoPercent(correctedBatteryMv()),
     (unsigned)batteryMeter.sampleSpreadMillivolts,
     (unsigned)batteryMeter.coreSpreadMillivolts,
     valid?1u:0u,
@@ -273,13 +281,13 @@ int batteryDisplayTick(){
   if(batteryPercent<0||batteryMillivolts<2800u||batteryMillivolts>4350u)return -1;
   const uint16_t v=correctedBatteryMv();
   return batteryDisplayVolts?(int)SqeBatteryCalibration::centiVolts(v):
-         (int)SqeBatteryCalibration::linearPercent(v);
+         (int)SqeBatteryCalibration::lipoPercent(v);
 }
 void drawBatteryStatus(int x,int y){
   const bool valid=batteryPercent>=0 && batteryMillivolts>=2800u &&
                    batteryMillivolts<=4350u;
   const uint16_t calibrated=correctedBatteryMv();
-  const uint8_t percent=SqeBatteryCalibration::linearPercent(calibrated);
+  const uint8_t percent=SqeBatteryCalibration::lipoPercent(calibrated);
   const uint16_t col=!valid?kMuted:calibrated<=3500u?kPink:kWhite;
   char value[8];
   if(!valid)snprintf(value,sizeof(value),batteryDisplayVolts?"--.--V":"--%%");
@@ -1348,7 +1356,7 @@ void batteryCalibrationScreen(){
     const unsigned correctedCv=SqeBatteryCalibration::centiVolts(adjusted);
     snprintf(line,sizeof(line),"ADJUSTED: %u.%02u V / ~%u%%",
       correctedCv/100u,correctedCv%100u,
-      (unsigned)SqeBatteryCalibration::linearPercent(adjusted));
+      (unsigned)SqeBatteryCalibration::lipoPercent(adjusted));
   }
   char extra[64];
   snprintf(extra,sizeof(extra),"OFFSET %+d mV | HEADER: %s",(int)batteryOffsetMv,
@@ -2553,7 +2561,7 @@ void portraitPage(const char* active,uint32_t remaining,bool suite){
       snprintf(raw,sizeof(raw),"%u.%02u V",rawCv/100u,rawCv%100u);
       snprintf(adjusted,sizeof(adjusted),"%u.%02u V  ~%u%%",
         correctedCv/100u,correctedCv%100u,
-        (unsigned)SqeBatteryCalibration::linearPercent(adjustedMv));
+        (unsigned)SqeBatteryCalibration::lipoPercent(adjustedMv));
     }
     snprintf(offset,sizeof(offset),"OFFSET %+d mV",(int)batteryOffsetMv);
     portraitRow(65,"RAW BATTERY",raw);

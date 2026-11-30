@@ -8,6 +8,14 @@ namespace SqeBattery {
 static constexpr size_t kSamples=32;
 static constexpr size_t kConsensusWindows=4;
 static constexpr uint16_t kMaxWindowSpanMv=60; // battery-side agreement
+// Battery windows are only taken with the radio idle. Wi-Fi/BLE transmit
+// current sags the cell by tens of millivolts (reading low), and its ripple
+// trips the noise check below; three noisy windows in a row blanked the
+// header to "--" for the rest of a long suite.
+static constexpr uint32_t kRadioSettleMs=1500;
+inline bool quietForSample(bool radioActive,uint32_t now,uint32_t lastRadioMs){
+  return !radioActive&&(lastRadioMs==0||now-lastRadioMs>=kRadioSettleMs);
+}
 
 inline uint16_t trimmedAdcMillivolts(const uint16_t (&values)[kSamples],
                                     uint16_t& spread,uint16_t& coreSpread){

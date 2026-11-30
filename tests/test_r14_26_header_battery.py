@@ -17,14 +17,14 @@ class R1426HeaderBatteryTests(unittest.TestCase):
         self.assertNotIn('textWidth("SQUACHEMIT")', title)
         self.assertIn("lcd.setTextSize(1);", title)
 
-    def test_battery_percent_uses_user_defined_linear_voltage_scale(self):
+    def test_battery_percent_uses_lipo_discharge_curve(self):
         start = SOURCE.index("void drawBatteryStatus(")
         end = SOURCE.index("void drawTxBeacon(", start)
         battery = SOURCE[start:end]
         self.assertIn('snprintf(value,sizeof(value),"~%u%%"', battery)
         self.assertIn('snprintf(value,sizeof(value),"%u.%02uV"', battery)
         self.assertIn("else if(batteryDisplayVolts){", battery)
-        self.assertIn("SqeBatteryCalibration::linearPercent(calibrated)",battery)
+        self.assertIn("SqeBatteryCalibration::lipoPercent(calibrated)",battery)
         self.assertIn("correctedBatteryMv()",battery)
         self.assertIn('lcd.fillRect(x+1,y-5,15,10,kTaskbar);', battery)
         self.assertIn('lcd.fillRect(x+2,y-4,fill,8,levelCol);', battery)

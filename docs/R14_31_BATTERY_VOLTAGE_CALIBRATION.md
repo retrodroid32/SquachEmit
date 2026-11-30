@@ -2,22 +2,36 @@
 
 For the CYD 3.2 E32R32P board only.
 
-## User-defined voltage scale
+## Percentage: LiPo discharge curve (v1.3.0-dev)
 
-The display intentionally uses this **linear voltage scale**, supplied
-by the owner, rather than claiming a manufacturer's lithium-ion fuel-gauge
-curve:
+The percentage follows a single-cell **LiPo / Li-ion resting discharge
+curve**, interpolated between these points:
 
-- **3.20 V or below = 0%**
-- **3.70 V = 50%**
-- **4.00 V = 80%**
-- **4.20 V or above = 100%**
+| Voltage | 3.00 | 3.30 | 3.50 | 3.60 | 3.70 | 3.80 | 3.90 | 4.00 | 4.10 | 4.20 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Percent | 0 | 5 | 10 | 15 | 25 | 45 | 65 | 80 | 92 | 100 |
 
-Inside the 3.20–4.20 V range, `percent = (V - 3.20) * 100` (with
-V in volts). Starting in R14.33, the header displays whole percentage
-points (1% increments, e.g. `~81%`), not the previous 5% steps. This
-is still a voltage-based estimate; displaying smaller increments does not
-make the ADC or state-of-charge estimate more accurate. The icon fill uses the same calibrated percentage.
+Earlier builds used a straight line from 3.20 V = 0% to 4.20 V = 100%.
+A LiPo spends most of its capacity between about 3.7 and 4.0 V, so the
+straight line read 25–30 points high below 3.8 V (3.6 V showed 40% on a
+cell with roughly 15% left). The top end barely changes.
+
+This is still an estimate from voltage. It is most accurate with the
+board idle on battery; see "When the reading can't be trusted" below.
+The header shows whole percentage points and the icon fill uses the same
+percentage.
+
+## When the reading can't be trusted
+
+- **Transmitting:** radio current sags the cell. Since v1.3.0-dev the
+  board only measures with the radio idle (1.5 s after the last
+  transmission) and keeps the last value meanwhile.
+- **USB plugged in:** the TP4054 charger holds the battery near its
+  charge voltage, so the reading climbs toward 4.2 V (~100%) while
+  charging, whatever the real charge. Unplug and wait a minute for a
+  resting reading. The board has no charge-status pin, so it can't tell.
+- **No battery, USB plugged in:** the charger output alone can read as a
+  near-full battery. Ignore the percentage without a battery fitted.
 This voltage-based estimate is **not true battery state-of-charge**,
 especially while USB charging or under RF load.
 
@@ -45,13 +59,13 @@ or animation timing.
 
 Example: if the display shows **3.95 V RAW** but the multimeter reads
 **4.05 V**, press **+50 mV** twice to set an offset of +100 mV. The
-corrected display will read **4.05 V**, corresponding to **~85%** using
-the chosen linear scale.
+corrected display will read **4.05 V**, corresponding to **~86%** on the
+LiPo curve.
 
 ## Diagnostics
 
 Serial output (`CYD32,BATTERY`) includes `raw_mV`, `filtered_mV`,
-`offset_mV`, `corrected_mV`, `linear_pct`, sample spread,
+`offset_mV`, `corrected_mV`, `lipo_pct`, sample spread,
 and consensus status. The adjusted voltage is presented separately
 from the original sampled voltage; an offset never overwrites the raw
 measurement.
@@ -66,16 +80,16 @@ In **Settings → Battery**, use the right-hand footer button to choose
 mode; tap it to switch.
 
 - **SHOW %** displays a battery icon and approximate percentage, for
-  example `~85%`, computed from the calibrated battery voltage and the
-  user-defined **3.20 V = 0% / 4.20 V = 100%** linear scale.
+  example `~85%`, computed from the calibrated battery voltage and the LiPo
+  discharge curve above (before v1.3.0-dev: a 3.20–4.20 V straight line).
 - **SHOW V** displays the same battery icon and corrected battery voltage,
   for example `4.03V` (two decimal places, rounded to the nearest 0.01 V).
 
 The selection applies to the main-screen header in **both portrait and
 landscape**, and is saved immediately in device Preferences/NVS under
 `batshow_v`, independently of the `batoff_mv` calibration offset.
-The selection survives a reboot. The battery bar still follows the
-calibrated 3.20–4.20 V voltage scale in either mode.
+The selection survives a reboot. The battery bar follows the same
+percentage in either mode.
 
 The existing calibration controls (±10 mV, ±50 mV and RESET) remain
 unchanged. On portrait, the center footer remains STOP while transmitting.
@@ -86,7 +100,7 @@ No charging indicator is reintroduced.
 SHOW V displays calibrated battery voltage to **two decimal places**
 (e.g. `4.02V`, `4.03V`), rounded to the nearest **0.01 V**. The
 calibration screen's RAW and ADJUSTED readings use the same 0.01 V
-format. SHOW % displays the owner-defined linear battery percentage in
+format. SHOW % displays the battery percentage in
 **whole 1% increments**; it no longer rounds to multiples of 5%.
 These changes affect display rounding only. Four-window ADC filtering,
 saved offset, battery-bar scale and mode persistence are unchanged.
