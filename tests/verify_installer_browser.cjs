@@ -162,7 +162,7 @@ run().catch(error=>{console.error(error);process.exitCode=1;});
   assert.match(vc.describe(r,{...sel,sha:'b'.repeat(40),short_sha:'bbbbbbbb'}),/DIFFERENT from the selected build \(bbbbbbbb\)/);
   assert.match(vc.describe(r,{...sel,board:'s3-devkit'}),/WARNING: this board reports ESP32-2432S032R-ST7798/);
   assert.match(vc.describe({...r,sha:'local'},sel),/locally built firmware/);
-  assert.match(vc.describe('old',sel),/older than v1\.2\.0-dev/);
+  assert.match(vc.describe('old',sel),/older than v1\.2\.0 /);
   assert.equal(vc.describe(null,sel),'');
   assert.equal(vc.parseVersion('VERSION,<img src=x>,'+sha+',X,1'),null,'no markup-looking fields accepted where IDs are expected');
   assert.equal(vc.parseVersion('BOOT,SquachEmit,v1.2.0'),null);
