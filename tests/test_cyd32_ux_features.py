@@ -90,7 +90,7 @@ int main(){
     assert(!strcmp(n,"Wyze camera D03F27")); }
   // ---- 8. version on the Firmware screen ----
   show(Screen::OtaInfo);
-  { std::string t=drawn();assert(has(t,"v1.2.0-dev  BUILD local")); }
+  { std::string t=drawn();assert(has(t,"v1.2.0  BUILD local")); }
   printf("DETAILS_OK\n");
 
   // ---- 6. RETRY re-runs the failed case even after the selection moved ----
@@ -137,7 +137,7 @@ int main(){
   assert(tap(100,275)==Cyd32UiAction::Run);assert(selected==idx("WIFI-AXON"));
   cyd32UiSetRadioError(nullptr);
   show(Screen::OtaInfo);
-  { std::string t=drawn();assert(has(t,"v1.2.0-dev  local")); }
+  { std::string t=drawn();assert(has(t,"v1.2.0  local")); }
   printf("PORTRAIT_OK\n");
   return 0;
 }
