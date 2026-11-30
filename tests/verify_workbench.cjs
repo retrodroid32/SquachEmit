@@ -108,7 +108,10 @@ assert.ok(needsReceiver.some(c=>c.id===fullPlan[1].id));
 assert.ok(needsReceiver.some(c=>c.id===fullPlan[2].id));
 assert.ok(needsReceiver.some(c=>c.id===fullPlan[3].id));
 const stableCases=JSON.parse(fs.readFileSync('tests/cases.json','utf8'));
-assert.equal(stableCases.length,362,'production firmware remains unchanged');
+const fwProfile=JSON.parse(fs.readFileSync('tools/active_firmware_profile.json','utf8'));
+assert.equal(stableCases.length,fwProfile.scenario_count,'firmware manifest matches the active profile');
+// v1.2.0-dev LAB carries the full Workbench catalog, including the 7 fork cases.
+assert.equal(stableCases.length,allCases.length,'firmware and Workbench catalogs are the same size');
 const labIds=new Set(allCases.map(c=>c.id));
 assert.ok(stableCases.every(c=>labIds.has(c.id)),'public Workbench includes all stable firmware IDs');
 assert.equal(core.catalogHash([{id:'AA'}]),'FD815B47');
