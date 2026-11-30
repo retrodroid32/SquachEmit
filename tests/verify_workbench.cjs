@@ -397,10 +397,10 @@ assert.match(earlyHit.notes,/AUTO SquachWatch LOG/);
 assert.match(app,/Application SHA-256 checksum detected/);
 // Exercise actual batch END settling with deterministic fake timers.
 const batchHandler=app.slice(app.indexOf('  function onBatchTruth('),app.indexOf('  async function startBatch('));
-function evidenceScenario(trial, retryIndex=-1, transmitterOnly=false){
+function evidenceScenario(trial, retryCount=0, transmitterOnly=false, pauseRequested=false){
   const timers=[],advances=[];
   const current={id:trial.id,seq:trial.seq,begun:true,finished:false};
-  const batch={active:true,current,index:0,evidenceRetryIndex:retryIndex,
+  const batch={active:true,current,index:0,evidenceRetries:retryCount,pauseRequested,
     receiverLogUnavailable:transmitterOnly,gap:3,endTimer:null};
   const ctx={batch,core,catalog,trials:[trial],epoch:1,
     devices:{emitter:{port:{}},receiver:{port:{}}},
@@ -414,33 +414,57 @@ const incomplete={...earlyHit,_autoHit:null,_baseline:null,_logSnapshots:0,windo
 const retry=evidenceScenario(incomplete);
 assert.equal(retry.advances.length,0,'wait for receiver evidence before advancing');
 retry.timers.shift()();
-assert.equal(retry.batch.evidenceRetryIndex,0,'transport failure schedules one retry');
+assert.equal(retry.batch.evidenceRetries,1,'transport failure schedules one retry');
 assert.equal(retry.batch.current,null);
-const exhausted=evidenceScenario(incomplete,0);
+const exhausted=evidenceScenario(incomplete,4);
 exhausted.timers.shift()();
 assert.equal(exhausted.advances.length,1,'retry limit must advance without inventing a result');
 const silent=evidenceScenario({...incomplete,_baseline:{},_logSnapshots:2});
 silent.timers.shift()();
 assert.equal(silent.advances.length,0,'positive case with healthy LOG but no exact-MAC evidence must retry');
-assert.equal(silent.batch.evidenceRetryIndex,0);
+assert.equal(silent.batch.evidenceRetries,1);
 assert.equal(silent.batch.current,null);
-const silentExhausted=evidenceScenario({...incomplete,_baseline:{},_logSnapshots:2},0);
+const silentExhausted=evidenceScenario({...incomplete,_baseline:{},_logSnapshots:2},4);
 silentExhausted.timers.shift()();
 assert.equal(silentExhausted.advances.length,1,'positive retry limit remains bounded');
+// Exercise all four retry transitions in a five-attempt sequence.
+let attemptsSoFar=0;
+for(let attempt=1;attempt<=5;attempt++){
+  const result=evidenceScenario({...incomplete,seq:attempt,_baseline:{},_logSnapshots:2},attemptsSoFar);
+  result.timers.shift()();
+  if(attempt<5){
+    assert.equal(result.advances.length,0,'must retain same case through attempt '+attempt);
+    assert.equal(result.batch.evidenceRetries,attempt);
+    assert.equal(result.batch.current,null);
+    attemptsSoFar=result.batch.evidenceRetries;
+  }else{
+    assert.equal(result.advances.length,1,'only advance after fifth unverified attempt');
+  }
+}
+const verifiedOnThird=evidenceScenario(earlyHit,2);
+assert.equal(verifiedOnThird.advances.length,1,'verified third attempt stops retries');
+const pausedRetry=evidenceScenario(incomplete,1,false,true);
+pausedRetry.timers.shift()();
+assert.equal(pausedRetry.batch.paused,true,'pause retains pending retry');
+assert.equal(pausedRetry.batch.evidenceRetries,2);
+assert.equal(pausedRetry.advances.length,0);
 const negativeId=Object.keys(catalog).find(id=>catalog[id].expected==='NONE');
 assert.ok(negativeId,'catalog includes negative controls');
 const negative=evidenceScenario({...incomplete,id:negativeId,_baseline:{},_logSnapshots:2});
 negative.timers.shift()();
 assert.equal(negative.advances.length,1,'negative control with healthy silence is not retransmitted');
+const negativeTransport=evidenceScenario({...incomplete,id:negativeId},1);
+negativeTransport.timers.shift()();
+assert.equal(negativeTransport.advances.length,1,'negative transport retry stays limited to one');
 const provisionalRetry=evidenceScenario({...incomplete,_baseline:{},_logSnapshots:2,_autoCandidate:{mac:'02:00:00:00:00:01'},observed:'FLOCK'});
 provisionalRetry.timers.shift()();
-assert.equal(provisionalRetry.batch.evidenceRetryIndex,0,'unverified provisional sighting also retries');
+assert.equal(provisionalRetry.batch.evidenceRetries,1,'unverified provisional sighting also retries');
 const noSha=evidenceScenario({...earlyHit,receiver_sha:'',_baseline:{},_logSnapshots:2});
 assert.equal(noSha.advances.length,1,'a verified RF hit awaiting SHA is not needlessly retransmitted');
 const verified=evidenceScenario(earlyHit);
 assert.equal(verified.advances.length,1,'verified evidence needs no extra wait');
 assert.equal(verified.batch.current.verifiedReceiver,true);
-const emitOnly=evidenceScenario(incomplete,-1,true);
+const emitOnly=evidenceScenario(incomplete,0,true);
 assert.equal(emitOnly.advances.length,1,'explicit transmitter-only mode does not retry LOG');
 
 // R14.56: exercise the real log renderer and retention, independently of
@@ -517,7 +541,7 @@ assert.equal(ledgerCtx.ui.trialSelect.children.length,1);
 assert.ok(app.includes('!ready||!checkpointAvailable;'),'UI must not repeatedly deserialize localStorage');
 
 const html=fs.readFileSync('workbench/index.html','utf8');
-assert.match(html,/R14\.57 \/ 369/);
+assert.match(html,/R14\.58 \/ 369/);
 assert.match(html,/id="pauseLiveLogs"/);
 assert.match(html,/id="exportRawLogs"/);
 assert.match(html,/id="receiverSha" maxlength="128"/);
