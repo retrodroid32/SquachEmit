@@ -19,10 +19,42 @@ inline void sqeDescriptionHead(const char* s,char* out,size_t cap){
   const size_t n=end?static_cast<size_t>(end-s):(s?std::strlen(s):0);
   std::snprintf(out,cap,"%.*s",static_cast<int>(n),s?s:"");
 }
+// Vendor-prefix (OUI) cases: "Wyze camera D03F27" rather than
+// "Wyze upstream v1.50 OUI D03F27". Vendor first, a plain type word, then
+// the prefix that tells the cases apart. Returns false if the description
+// does not follow the "<vendor> ... OUI <hex>" pattern.
+inline bool sqeOuiFriendlyName(const Scenario& s,char* out,size_t cap){
+  const char* id=s.id?s.id:"";
+  const char* type=sqeStarts(id,"V150-OUI-")?id+9:sqeStarts(id,"FORK-OUI-")?id+9:nullptr;
+  if(!type||!s.description)return false;
+  char head[96]={0};
+  sqeDescriptionHead(s.description,head,sizeof(head));
+  const char* oui=std::strstr(head,"OUI ");
+  if(!oui)return false;
+  const char* hex=oui+4;
+  // Vendor ends where the provenance wording starts.
+  size_t vendorLen=std::strlen(head);
+  const char* cuts[]={" upstream v1.50"," v1.50"," fork-only"};
+  for(const char* cut:cuts){
+    const char* at=std::strstr(head,cut);
+    if(at&&(size_t)(at-head)<vendorLen)vendorLen=(size_t)(at-head);
+  }
+  struct Word{const char* key;const char* word;};
+  static const Word words[]={{"ALPR-","plate reader"},{"AXON-","police gear"},
+    {"CAMERA-","camera"},{"DRONE-","drone"},{"FLOCK-","ALPR"},{"HACKER-","hacker tool"},
+    {"LISTENER-","speaker"},{"META-","glasses"},{"RAVEN-","gunshot sensor"},
+    {"RING-","camera"},{"SKIMMER-","module"}};
+  const char* word="device";
+  for(const Word& w:words)if(sqeStarts(type,w.key)){word=w.word;break;}
+  std::snprintf(out,cap,"%.*s %s %s",(int)vendorLen,head,word,hex);
+  return true;
+}
+
 inline void scenarioDeviceName(const Scenario& s,char* out,size_t cap){
   if(!out||!cap)return;
   const char* id=s.id?s.id:"";
   const char* name=nullptr;
+  if(sqeOuiFriendlyName(s,out,cap))return;
   if(sqeStarts(id,"V150-")||sqeStarts(id,"FORK-OUI-")){
     // Explicit synthetic ID becomes a human-facing vendor/test label,
     // without presenting it as a physical authentic device.
@@ -82,7 +114,8 @@ inline void scenarioDeviceName(const Scenario& s,char* out,size_t cap){
   }else if(sqeStarts(id,"BLE-AXON")||sqeStarts(id,"WIFI-AXON")||
            sqeStarts(id,"WIFI-NEG-AXON")){
     name="Axon Body Camera";
-  }else if(sqeStarts(id,"BLE-SKIM")||std::strcmp(id,"BLE-NEG-JDY16-EXTRA")==0){
+  }else if(sqeStarts(id,"BLE-SKIM")||sqeStarts(id,"FORK-BLE-SKIM-")||
+           std::strcmp(id,"BLE-NEG-JDY16-EXTRA")==0){
     name=s.text?s.text:"Bluetooth Serial Module";
   }else if(sqeStarts(id,"BLE-NEG-UUID")||sqeStarts(id,"BLE-NEG-NAME")){
     name="Generic BLE device";

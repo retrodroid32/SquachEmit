@@ -498,9 +498,69 @@
       return signalName(a).localeCompare(signalName(b))||a.id.localeCompare(b.id);
     });
   }
+  // Device categories: same order and rules as firmware DeviceCategory /
+  // deviceCategory() (tests/test_desktop_category_parity.py checks every case).
+  const CATEGORIES=['ALPR','AXON','CAMERAS / DASHCAMS','DRONES / REMOTE ID',
+    'FLOCK','GENERAL / CONTROLS','HACKER DEVICES','IBEACON',
+    'LISTENERS','RAVEN','RING','SERIAL MODULES','SMART GLASSES','TRACKERS'];
+  const CAT=Object.fromEntries(['ALPR','AXON','CAMERAS','DRONES','FLOCK',
+    'GENERAL','HACKER','IBEACON','LISTENERS','RAVEN','RING','SERIAL',
+    'GLASSES','TRACKERS'].map((k,i)=>[k,i]));
+  function hex565(w){
+    w=Number(w)&65535;
+    const r=(w>>11)&31,g=(w>>5)&63,b=w&31;
+    return '#'+[Math.round(r*255/31),Math.round(g*255/63),
+      Math.round(b*255/31)].map(x=>x.toString(16).padStart(2,'0')).join('');
+  }
+  function parse(line){
+    const a=String(line||'').trim().split(/ +/);
+    if(a.length!==17||a[0]!=='UI'||a[1]!=='STATE'||a[2]!=='1')
+      return null;
+    const screens=['HOME','CATEGORIES','LIBRARY','DURATION','DETAILS','DIAGNOSTICS','FAVORITES','HISTORY','SETTINGS','HELP','IDENTITY','RECOVERY','ACTIVITY','EVIDENCE','QUICKFILTER','PORTRAIT','CALIBRATION','COLORS','MENU','OUTFITS','OTA','BACKGROUNDS'];
+    if(!screens.includes(a[3]))return null;
+    const num=(i,max)=>/^\d+$/.test(a[i])&&Number.isSafeInteger(Number(a[i]))
+      &&Number(a[i])<=max?Number(a[i]):null;
+    const cat=num(4,CATEGORIES.length-1),page=num(5,100),catPage=num(6,Math.ceil(CATEGORIES.length/4)-1);
+    const duration=num(8,30),remaining=num(10,60000);
+    const suite=num(11,1),calibrated=num(12,1),petMs=num(15,2000),uptime=num(16,4294967295);
+    if([cat,page,catPage,duration,remaining,suite,calibrated,petMs,uptime].some(x=>x===null)
+      ||duration<3||!['NONE','IDLE'].includes(a[7])&&!/^[A-Z0-9-]{1,60}$/.test(a[7])
+      ||!['IDLE','NONE'].includes(a[9])&&!/^[A-Z0-9-]{1,60}$/.test(a[9])
+      ||![13,14].every(i=>/^[A-Z0-9_-]{1,60}$/.test(a[i])))return null;
+    return {screen:a[3],category:cat,page,categoryPage:catPage,
+      selected:a[7],duration,active:a[9],remaining,suite:!!suite,
+      calibrated:!!calibrated,starting:a[13],error:a[14],petMs,uptime};
+  }
+  function categoryFor(s){
+    const id=s.id||'',exp=s.expected||'';
+    if(/^V150-|^FORK-OUI-/.test(id)){
+      const byLabel={ALPR:CAT.ALPR,CAMERA:CAT.CAMERAS,LISTENER:CAT.LISTENERS,
+        RING:CAT.RING,AXON:CAT.AXON,FLOCK:CAT.FLOCK,DRONE:CAT.DRONES,
+        RAVEN:CAT.RAVEN,META:CAT.GLASSES,SKIMMER:CAT.SERIAL,HACKER:CAT.HACKER,
+        GOOGLE_TAG:CAT.TRACKERS,TILE:CAT.TRACKERS,AIRTAG:CAT.TRACKERS};
+      if(Object.prototype.hasOwnProperty.call(byLabel,exp))return byLabel[exp];
+      if(id.includes('AIRPODS')||id.includes('GOOGLE-'))return CAT.TRACKERS;
+      if(id.includes('CAM-'))return CAT.CAMERAS;
+      return CAT.GENERAL;
+    }
+    if(/^RID-|^OUI-|^BLE-DRONE$|^BLE-NEG-DRONE-UUID$/.test(id))return CAT.DRONES;
+    if(/^BLE-AXON|^WIFI-AXON|^WIFI-NEG-AXON-NOHYPHEN$/.test(id))return CAT.AXON;
+    if(/^BLE-FLOCK|^WIFI-FLOCK|^BLE-NEG-PENGUIN-9$|^BLE-NEG-BARE9$|^WIFI-NEG-FLOCKHART$/.test(id))return CAT.FLOCK;
+    if(/^BLE-META|^BLE-NEG-META-ADJ$|^BLE-NEG-SNAP-ADJ$/.test(id))return CAT.GLASSES;
+    if(/^BLE-RAVEN|^BLE-NEG-RAVEN-3600$/.test(id))return CAT.RAVEN;
+    if(/^BLE-SKIM|^FORK-BLE-SKIM-|^BLE-NEG-JDY16-EXTRA$/.test(id))return CAT.SERIAL;
+    if(/^BLE-HACKER|^WIFI-HACKER|^BLE-NEG-FLIP-MFG$|^WIFI-NEG-PAGER-/.test(id))return CAT.HACKER;
+    if(/^BLE-IBEACON|^BLE-NEG-IBEACON-SHORT$/.test(id))return CAT.IBEACON;
+    if(/^BLE-AIRTAG|^BLE-TILE|^BLE-SAMSUNG|^BLE-GOOGLE|^BLE-NEG-APPLE$/.test(id))return CAT.TRACKERS;
+    return CAT.GENERAL;
+  }
   function batchPlan(all,scope) {
-    if(!['all','BLE','WIFI'].includes(scope))throw Error('Invalid batch scope');
-    return (all||[]).filter(function(c){return scope==='all'||c.carrier===scope;})
+    // 'cat:<n>' runs one device family (DeviceCategory index n).
+    var cat=/^cat:([0-9]{1,2})$/.exec(scope||'');
+    if(cat&&Number(cat[1])>=CATEGORIES.length)throw Error('Invalid batch scope');
+    if(!cat&&!['all','BLE','WIFI'].includes(scope))throw Error('Invalid batch scope');
+    return (all||[]).filter(function(c){
+        return cat?categoryFor(c)===Number(cat[1]):scope==='all'||c.carrier===scope;})
       .slice().sort(function(a,b){
         return signalName(a).localeCompare(signalName(b))||a.id.localeCompare(b.id);
       });
@@ -510,7 +570,7 @@
     parseWatchLogRow:parseWatchLogRow,newWatchLogParser:newWatchLogParser,
     matchWatchDetection:matchWatchDetection,
     findUnverifiedWatchObservation:findUnverifiedWatchObservation,
-    signalName:signalName,searchCases:searchCases,batchPlan:batchPlan,remainingEmitterPlan:remainingEmitterPlan,receiverRetestPlan:receiverRetestPlan,catalogHash:catalogHash,receiverCatalog:receiverCatalog,
+    signalName:signalName,searchCases:searchCases,batchPlan:batchPlan,CATEGORIES:CATEGORIES,categoryFor:categoryFor,remainingEmitterPlan:remainingEmitterPlan,receiverRetestPlan:receiverRetestPlan,catalogHash:catalogHash,receiverCatalog:receiverCatalog,
     status:status,pendingReason:pendingReason,score:score,makeTrial:makeTrial,applyEnd:applyEnd,
     exportCsv:exportCsv,parseCsv:parseCsv};
 });

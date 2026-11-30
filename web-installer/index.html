@@ -8,7 +8,8 @@
   <title>SquachEmit // Firmware Lab</title>
   <link rel="stylesheet" href="./style.css" />
   <script type="module" src="https://unpkg.com/esp-web-tools@10.4.0/dist/web/install-button.js?module"></script>
-  <script defer src="./app.js"></script>
+<script defer src="./version-check.js"></script>
+<script defer src="./app.js"></script>
 </head>
 <body>
   <div class="grid-overlay" aria-hidden="true"></div>
@@ -33,6 +34,7 @@
         <select id="build" disabled><option>Choose a board first</option></select>
         <div class="build-hint">Build names summarize the changes. Select one for the complete feature list, date and SHA.</div>
         <div id="buildDetails" class="detail-box">No build selected.</div>
+        <div id="runningBuild" class="detail-box running-build" role="status" hidden></div>
         <label class="confirm-line" for="confirm"><input type="checkbox" id="confirm" disabled /><span>I verified the <b>exact board model</b> and accept that flashing replaces its firmware. Public and LAB firmware have not completed physical hardware verification.</span></label>
         <div id="installArea" class="install-area" hidden>
           <esp-web-install-button id="installButton" manifest="./manifest-unavailable.json">
@@ -72,6 +74,7 @@
         <pre id="serialLog" tabindex="0" aria-label="Serial output" aria-live="off">SquachEmit serial console // default 115200 baud\nChoose the device baud rate, connect, then send HELP or LIST.\n</pre>
         <div class="command-grid">
           <button type="button" data-cmd="HELP" disabled>HELP</button>
+          <button type="button" data-cmd="VERSION" disabled>VERSION</button>
           <button type="button" data-cmd="LIST" disabled>LIST</button>
           <button type="button" data-cmd="STATUS" disabled>STATUS</button>
           <button type="button" data-cmd="SUITE" disabled>RUN SUITE</button>

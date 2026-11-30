@@ -108,7 +108,10 @@ assert.ok(needsReceiver.some(c=>c.id===fullPlan[1].id));
 assert.ok(needsReceiver.some(c=>c.id===fullPlan[2].id));
 assert.ok(needsReceiver.some(c=>c.id===fullPlan[3].id));
 const stableCases=JSON.parse(fs.readFileSync('tests/cases.json','utf8'));
-assert.equal(stableCases.length,362,'production firmware remains unchanged');
+const fwProfile=JSON.parse(fs.readFileSync('tools/active_firmware_profile.json','utf8'));
+assert.equal(stableCases.length,fwProfile.scenario_count,'firmware manifest matches the active profile');
+// v1.2.0-dev LAB carries the full Workbench catalog, including the 7 fork cases.
+assert.equal(stableCases.length,allCases.length,'firmware and Workbench catalogs are the same size');
 const labIds=new Set(allCases.map(c=>c.id));
 assert.ok(stableCases.every(c=>labIds.has(c.id)),'public Workbench includes all stable firmware IDs');
 assert.equal(core.catalogHash([{id:'AA'}]),'FD815B47');
@@ -561,4 +564,37 @@ assert.match(src,/publish_workbench/);
 assert.match(src,/cases\.json/);
 const workflow=fs.readFileSync('.github/workflows/ci.yml','utf8');
 assert.match(workflow,/node tests\/verify_workbench\.cjs/);
+
+// End-of-batch summary: plain counts, misses and false alarms listed by ID.
+{
+  const start=app.indexOf('  function batchSummary(){'),end=app.indexOf('  function endBatch(');
+  assert.ok(start>0&&end>start,'batchSummary exists before endBatch');
+  assert.ok(app.includes('message+=batchSummary();'),'endBatch appends the summary');
+  const sha='a'.repeat(40);
+  const row=(id,observed)=>({id,emission:'ok',window:'complete',observed,
+    notes:observed==='NONE'?'SCAN-VERIFIED: receiver scanned continuously for the full window':'',
+    receiver_sha:sha,emitter_sha:sha,latency_ms:''});
+  const cat={'BLE-DRONE':{id:'BLE-DRONE',expected:'DRONE'},'BLE-AIRTAG':{id:'BLE-AIRTAG',expected:'AIRTAG'},
+    'BLE-NEG-APPLE':{id:'BLE-NEG-APPLE',expected:'NONE'},'WIFI-AXON':{id:'WIFI-AXON',expected:'AXON'}};
+  const ctx={core,catalog:cat,Set,Number,
+    trials:[row('OLD','DRONE'),row('BLE-DRONE','DRONE'),row('BLE-AIRTAG','NONE'),
+            row('BLE-NEG-APPLE','AIRTAG'),row('WIFI-AXON','FLOCK')],
+    batch:{trialStart:1,queue:Object.values(cat)}};
+  vm.runInNewContext(app.slice(start,end)+'\nresult=batchSummary();',ctx);
+  assert.match(ctx.result,/detected 1 of 3 expected · 1 false alarm · 1 wrong class/);
+  assert.match(ctx.result,/Missed \/ wrong: BLE-AIRTAG, WIFI-AXON/);
+  assert.match(ctx.result,/False alarms: BLE-NEG-APPLE/);
+  ctx.trials=[];vm.runInNewContext('result=batchSummary();',ctx);
+  assert.equal(ctx.result,'','no trials, no summary');
+}
+// One-device-family batch scopes come from the firmware-parity categories.
+{
+  const all=JSON.parse(fs.readFileSync('workbench/catalog-369.json','utf8'));
+  let total=0;
+  core.CATEGORIES.forEach((name,i)=>{total+=core.batchPlan(all,'cat:'+i).length;});
+  assert.equal(total,all.length,'every case belongs to exactly one family');
+  assert.equal(core.batchPlan(all,'cat:1').every(c=>core.categoryFor(c)===1),true);
+  assert.throws(()=>core.batchPlan(all,'cat:14'));
+  assert.ok(app.includes("opt.value='cat:'+i;"),'scope options are populated');
+}
 console.log('PASS workbench: TRUTH, exact-MAC ACTUAL (live/gone), unverified baseline safety, CSV, UI and publication guards');

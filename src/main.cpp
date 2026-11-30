@@ -14,6 +14,10 @@
 #include "squach_v150_oui_lab.h"
 #include "squach_v150_oui_extended.h"
 #include "squach_fork_oui_lab.h"
+#include "sqe_build_info.h"
+#include "scenario_display.h"
+#include "sqe_serial_util.h"
+#include "scenario_library.h"
 #if defined(SQE_WAVESHARE_C5)
 #include "c5_ui.h"
 #elif defined(SQE_CYD32)
@@ -24,8 +28,6 @@
 // SquachEmit v0.3.0 LAB: bounded, explicit lab emissions; no unattended RF flood.
 // In every test the expected label is a *detector classification*, not a
 // claim the actual product named by that classification is present.
-// Unreleased mainline after the 172-case v1.1.0 public release.
-#define SQE_FIRMWARE_VERSION "v1.2.0-dev"
 static constexpr uint32_t kDefaultMs = 12000;
 static constexpr uint32_t kMaxMs = 30000;
 static constexpr uint32_t kMinMs = 3000;
@@ -55,6 +57,9 @@ static size_t g_playlistNext=0;
 static uint32_t g_playlistAt=0;
 #endif
 static size_t g_suiteNext = 0;
+// -1 = whole catalog; otherwise only cases in this DeviceCategory.
+static int g_suiteCategory = -1;
+static unsigned g_suiteDone = 0, g_suiteTotal = 0;
 static uint32_t g_suiteAt = 0;
 static String g_line;
 static constexpr unsigned kMaxLine = 100;
@@ -453,6 +458,39 @@ static void cancelAll() {
   Serial.println("STATE,IDLE");
 }
 
+static bool suiteIncludes(size_t i) {
+  return g_suiteCategory < 0 ||
+         static_cast<int>(deviceCategory(kScenarios[i])) == g_suiteCategory;
+}
+
+// One entry point for serial SUITE, the CYD confirm screen and the C5 button.
+static void startSuite(int category) {
+  cancelAll();
+  if (category >= (int)kDeviceCategoryCount) category = -1;
+  g_suiteCategory = category;
+  g_suiteTotal = 0;
+  for (size_t i = 0; i < kScenarioCount; ++i) if (suiteIncludes(i)) ++g_suiteTotal;
+  g_suite = true;
+  g_suiteNext = 0;
+  g_suiteDone = 0;
+  g_suiteAt = millis();
+  Serial.println("STATE,SUITE_START");
+  Serial.printf("SUITE,%s,%u\n", category < 0 ? "ALL" :
+                deviceCategoryName(static_cast<DeviceCategory>(category)), g_suiteTotal);
+}
+
+// "AXON", "drones", "cameras" ... -> category index by name prefix, or -2.
+static int suiteCategoryFromText(const String& text) {
+  for (size_t c = 0; c < kDeviceCategoryCount; ++c) {
+    const char* name = deviceCategoryName(static_cast<DeviceCategory>(c));
+    size_t i = 0;
+    while (i < text.length() && name[i] &&
+           tolower((unsigned char)text[i]) == tolower((unsigned char)name[i])) ++i;
+    if (i == text.length() && i > 0) return (int)c;
+  }
+  return -2;
+}
+
 static bool isOuiOnly(const Scenario* s) {
   return s && (SquachDjiOuiLab::find(s->id)!=nullptr ||
                SquachUavVendorLab::find(s->id)!=nullptr ||
@@ -545,12 +583,56 @@ static bool startScenario(const Scenario* s, uint32_t duration = kDefaultMs) {
   return true;
 }
 
+#if defined(SQE_WAVESHARE_C5)
+static const char* const kBoardName = "ESP32-C5-Waveshare-2.8";
+#elif defined(SQE_CYD32)
+static const char* const kBoardName = "ESP32-2432S032R-ST7798";
+#else
+static const char* const kBoardName = "ESP32-S3";
+#endif
+
+// VERSION,<firmware>,<build sha or local>,<board>,<case count>
+static void printVersion() {
+  Serial.printf("VERSION,%s,%s,%s,%u\n", SQE_FIRMWARE_VERSION, SQE_BUILD_SHA_TEXT,
+                kBoardName, (unsigned)kScenarioCount);
+}
+// Workbench protocol (shared with the R14 LAB line): exact CI commit, and a
+// count + ordered-ID fingerprint so a truncated LIST is never trusted.
+static void printBuild() {
+  const char* sha = SQE_BUILD_SHA_TEXT;
+  Serial.printf("BUILD,SHA,%s\n", strlen(sha) == 40 ? sha : "UNSTAMPED");
+}
+static void printCatalog() {
+  Serial.printf("CATALOG,%u,%08lX\n", (unsigned)kScenarioCount, (unsigned long)sqeCatalogHash());
+}
+
+// FIND,<number>,<id>,<name> for each match (number works with RUN <n>).
+static void findCases(const String& query) {
+  static constexpr unsigned kMaxShown = 40;
+  unsigned shown = 0, total = 0;
+  for (size_t i = 0; i < kScenarioCount; ++i) {
+    char name[64] = {0};
+    scenarioDeviceName(kScenarios[i], name, sizeof(name));
+    if (!sqeContainsNoCase(kScenarios[i].id, query.c_str()) &&
+        !sqeContainsNoCase(name, query.c_str())) continue;
+    ++total;
+    if (shown < kMaxShown) {
+      Serial.printf("FIND,%u,%s,%s\n", (unsigned)(i + 1), kScenarios[i].id, name);
+      ++shown;
+    }
+  }
+  if (total > shown) Serial.printf("FIND,MORE,%u (narrow the search)\n", total - shown);
+  Serial.printf("FIND,DONE,%u\n", total);
+}
+
 static void listCases() {
   for (size_t i = 0; i < kScenarioCount; ++i)
     Serial.printf("CASE,%s,%s,%s,%s\n", kScenarios[i].id,
                   (kScenarios[i].kind == Kind::WifiAp ||
                    kScenarios[i].kind == Kind::WifiRemoteId) ? "WIFI" : "BLE",
                   kScenarios[i].expected, kScenarios[i].description);
+  // A complete LIST ends in a count and ordered-ID fingerprint.
+  Serial.printf("LIST_END,%u,%08lX\n", (unsigned)kScenarioCount, (unsigned long)sqeCatalogHash());
 }
 
 static void help() {
@@ -558,7 +640,12 @@ static void help() {
   Serial.println("HELP                  commands");
   Serial.println("LIST                  show all supported cases");
   Serial.println("RUN <ID> [seconds]    transmit 3..30s; default is selected TX time (CYD3.2) or 12s");
+  Serial.println("RUN <n> [seconds]     same, by catalog number (see FIND)");
+  Serial.println("FIND <text>           numbered cases whose ID or name contains text");
+  Serial.println("VERSION               firmware version, build commit, board, case count");
+  Serial.println("BUILD / CATALOG       build commit / case count + ID fingerprint (Workbench)");
   Serial.println("SUITE                 run each case with 2.4s off-air gaps");
+  Serial.println("SUITE <category>      same, one device family only (e.g. SUITE AXON)");
   Serial.println("STOP                  stop current case/suite immediately");
   Serial.println("STATUS                show current case and time remaining");
   Serial.println("HEALTH                show real heap, largest allocation, uptime, radio and serial status");
@@ -653,6 +740,14 @@ static void command(String cmd) {
   }
   if (cmd.equalsIgnoreCase("HELP") || cmd == "?") { help(); return; }
   if (cmd.equalsIgnoreCase("LIST")) { listCases(); return; }
+  if (cmd.equalsIgnoreCase("VERSION")) { printVersion(); return; }
+  if (cmd.equalsIgnoreCase("BUILD")) { printBuild(); return; }
+  if (cmd.equalsIgnoreCase("CATALOG")) { printCatalog(); return; }
+  if (cmd.startsWith("FIND ") || cmd.startsWith("find ")) {
+    String q = cmd.substring(5); q.trim();
+    if (!q.length()) { Serial.println("ERROR,find_needs_text"); return; }
+    findCases(q); return;
+  }
   if (cmd.equalsIgnoreCase("STOP")) { cancelAll(); return; }
 #if defined(SQE_CYD32)
   if (cmd.equalsIgnoreCase("PUSH ON")) { cyd32UiSetFramePush(true); return; }
@@ -697,12 +792,12 @@ static void command(String cmd) {
                   (unsigned long)left, g_suite ? "SUITE" : "MANUAL");
     return;
   }
-  if (cmd.equalsIgnoreCase("SUITE")) {
-    cancelAll();
-    g_suite = true;
-    g_suiteNext = 0;
-    g_suiteAt = millis();
-    Serial.println("STATE,SUITE_START");
+  if (cmd.equalsIgnoreCase("SUITE")) { startSuite(-1); return; }
+  if (cmd.startsWith("SUITE ") || cmd.startsWith("suite ")) {
+    String which = cmd.substring(6); which.trim();
+    const int category = suiteCategoryFromText(which);
+    if (category < 0) { Serial.println("ERROR,unknown_category (e.g. SUITE AXON)"); return; }
+    startSuite(category);
     return;
   }
   if (cmd.startsWith("RUN ") || cmd.startsWith("run ")) {
@@ -711,8 +806,13 @@ static void command(String cmd) {
     const int space = cmd.indexOf(' ');
     String id = (space < 0 ? cmd : cmd.substring(0, space));
     id.toUpperCase();
-    const Scenario* s = findScenario(id.c_str());
-    if (!s) { Serial.println("ERROR,unknown_id (use LIST)"); return; }
+    // An all-digit token is a 1-based catalog number (as printed by FIND).
+    bool number = id.length() > 0;
+    for (unsigned i = 0; number && i < id.length(); ++i)
+      number = id[i] >= '0' && id[i] <= '9';
+    const Scenario* s = number ? sqeScenarioByNumber(sqeParseCaseNumber(id.c_str()))
+                               : findScenario(id.c_str());
+    if (!s) { Serial.println(number ? "ERROR,unknown_number (use FIND)" : "ERROR,unknown_id (use LIST)"); return; }
     uint32_t duration = selectedDurationMs();
     if (space >= 0) {
       String seconds = cmd.substring(space + 1);
@@ -745,13 +845,22 @@ void setup() {
   WiFi.mode(WIFI_OFF);
   #if defined(SQE_WAVESHARE_C5)
   Serial.printf("BOOT,SquachEmit," SQE_FIRMWARE_VERSION ",ESP32-C5-Waveshare-2.8,%u-CASES\n", (unsigned)kScenarioCount);
+  printVersion();
+  printBuild();
+  printCatalog();
   c5UiBegin();
 #elif defined(SQE_CYD32)
   Serial.printf("BOOT,SquachEmit," SQE_FIRMWARE_VERSION ",ESP32-2432S032R-ST7798,%u-CASES-TXTIME\n", (unsigned)kScenarioCount);
+  printVersion();
+  printBuild();
+  printCatalog();
   cyd32UiBegin();
   cyd32UiSetResetReason((unsigned)esp_reset_reason());
 #else
   Serial.printf("BOOT,SquachEmit," SQE_FIRMWARE_VERSION ",ESP32-S3,%u-CASES\n", (unsigned)kScenarioCount);
+  printVersion();
+  printBuild();
+  printCatalog();
 #endif
   help();
 }
@@ -789,12 +898,16 @@ void loop() {
 #endif
   }
   if (g_suite && !g_active && (int32_t)(millis() - g_suiteAt) >= 0) {
+    while (g_suiteNext < kScenarioCount && !suiteIncludes(g_suiteNext)) ++g_suiteNext;
     if (g_suiteNext >= kScenarioCount) {
       Serial.println("STATE,SUITE_DONE");
       g_suite = false;
-    } else if (!startScenario(&kScenarios[g_suiteNext++],selectedDurationMs())) {
-      g_suite = false;
-      Serial.println("STATE,SUITE_ABORTED");
+    } else {
+      ++g_suiteDone;
+      if (!startScenario(&kScenarios[g_suiteNext++],selectedDurationMs())) {
+        g_suite = false;
+        Serial.println("STATE,SUITE_ABORTED");
+      }
     }
   }
 #if defined(SQE_CYD32)
@@ -822,6 +935,15 @@ void loop() {
 #if defined(SQE_CYD32)
   cyd32UiSetPlaylistState(g_playlist,g_playlistPaused,(unsigned)g_playlistNext,
                          (unsigned)cyd32UiFavoriteCount());
+  if (g_suite) {
+    // Rough time left: the cases still to start plus the current one's tail.
+    const uint32_t perCase = selectedDurationMs() + kSuiteGapMs;
+    const uint32_t left = (g_suiteTotal > g_suiteDone ? g_suiteTotal - g_suiteDone : 0) * perCase
+                        + remaining + (g_active ? kSuiteGapMs : 0);
+    cyd32UiSetSuiteProgress(g_suiteDone, g_suiteTotal, left / 1000u);
+  } else {
+    cyd32UiSetSuiteProgress(0, 0, 0);
+  }
   const Cyd32UiAction action = cyd32UiTick(
       g_active ? g_active->id : nullptr, remaining, g_suite||g_playlist);
   switch(action) {
@@ -875,9 +997,7 @@ void loop() {
         Serial.println("UI,SUITE_IGNORED_WHILE_BUSY");
         break;
       }
-      cancelAll();
-      g_suite=true;g_suiteNext=0;g_suiteAt=millis();
-      Serial.println("STATE,SUITE_START");
+      startSuite(cyd32UiSuiteCategory());
       break;
     default: break;
   }
@@ -891,9 +1011,7 @@ void loop() {
     case C5UiAction::Stop: cancelAll(); break;
     case C5UiAction::Suite:
       if(g_active||g_suite){Serial.println("UI,SUITE_IGNORED_WHILE_BUSY");break;}
-      cancelAll();
-      g_suite=true;g_suiteNext=0;g_suiteAt=millis();
-      Serial.println("STATE,SUITE_START");
+      startSuite(-1);
       break;
     default: break;
   }

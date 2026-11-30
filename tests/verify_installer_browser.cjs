@@ -9,7 +9,7 @@ const code=fs.readFileSync('web-installer/app.js','utf8');
 const ids=['board','build','buildDetails','confirm','notice','channelBadge','enterLab',
   'exitLab','installArea','installLocked','installButton','downloadBin','serialState',
   'connect','disconnect','serialLog','command','commandForm','send','clear','saveLog',
-  'baudRate','customBaud','baudHint'];
+  'baudRate','customBaud','baudHint','runningBuild'];
 function element(){
   return {
     value:'',textContent:'',className:'',hidden:false,disabled:false,checked:false,
@@ -150,3 +150,26 @@ async function run(){
   console.log('PASS: four board/channel selections and corrupted binary, offset, chip, size preflight rejections');
 }
 run().catch(error=>{console.error(error);process.exitCode=1;});
+
+// Connected-board check: which build the board runs vs the selected one.
+{
+  const vc=require('../web-installer/version-check.js');
+  const sha='7e17c8ad4f00aa11bb22cc33dd44ee55ff667788';
+  const sel={board:'cyd32-st7798',sha,short_sha:'7e17c8ad'};
+  const r=vc.parseVersion('VERSION,v1.2.0-dev,'+sha+',ESP32-2432S032R-ST7798,369');
+  assert.deepEqual(r,{version:'v1.2.0-dev',sha,board:'ESP32-2432S032R-ST7798',cases:369});
+  assert.match(vc.describe(r,sel),/ALREADY RUNNING THE SELECTED BUILD/);
+  assert.match(vc.describe(r,{...sel,sha:'b'.repeat(40),short_sha:'bbbbbbbb'}),/DIFFERENT from the selected build \(bbbbbbbb\)/);
+  assert.match(vc.describe(r,{...sel,board:'s3-devkit'}),/WARNING: this board reports ESP32-2432S032R-ST7798/);
+  assert.match(vc.describe({...r,sha:'local'},sel),/locally built firmware/);
+  assert.match(vc.describe('old',sel),/older than v1\.2\.0-dev/);
+  assert.equal(vc.describe(null,sel),'');
+  assert.equal(vc.parseVersion('VERSION,<img src=x>,'+sha+',X,1'),null,'no markup-looking fields accepted where IDs are expected');
+  assert.equal(vc.parseVersion('BOOT,SquachEmit,v1.2.0-dev'),null);
+  const app=fs.readFileSync('web-installer/app.js','utf8');
+  assert.ok(app.includes("if (baudRate === 115200) setTimeout(() => { if (port) void send('VERSION'); }, 400);"));
+  assert.ok(app.includes('txt(ui.runningBuild, text);'),'rendered as text, never HTML');
+  assert.ok(fs.readFileSync('web-installer/index.html','utf8').includes('src="./version-check.js"'));
+  assert.ok(fs.readFileSync('tools/build_installer_site.py','utf8').includes("'version-check.js'"));
+  console.log('PASS: connected-board version check');
+}

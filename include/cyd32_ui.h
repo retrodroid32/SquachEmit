@@ -44,6 +44,12 @@ void cyd32UiRecordResult(const char* id,const char* status,uint32_t atMs);
 size_t cyd32UiFavoriteCount();
 const Scenario* cyd32UiFavoriteAt(size_t rank);
 void cyd32UiSetPlaylistState(bool running,bool paused,unsigned index,unsigned total);
+// Category chosen on the RUN ALL confirm screen for the latest Suite action
+// (-1 = whole catalog; otherwise a DeviceCategory index).
+int cyd32UiSuiteCategory();
+// Suite position (1-based case number within the run), run size and a
+// rough time-left estimate; total 0 hides the progress display.
+void cyd32UiSetSuiteProgress(unsigned position,unsigned total,uint32_t etaSeconds);
 
 void cyd32UiSetPcControl(bool enabled);
 void cyd32UiSetResetReason(unsigned reason);

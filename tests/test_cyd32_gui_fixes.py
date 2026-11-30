@@ -52,7 +52,8 @@ int main(){
   assert(tap(265,225,nullptr,true)==Cyd32UiAction::None);      // suite gap
   assert(tap(160,225,"BLE-DRONE",false)==Cyd32UiAction::Stop); // STOP still works
   screen=Screen::Home;redraw=true;
-  assert(tap(265,225,nullptr,false)==Cyd32UiAction::Suite);    // idle: allowed
+  assert(tap(265,225,nullptr,false)==Cyd32UiAction::None);     // idle: opens confirm
+  assert(screen==Screen::SuiteConfirm);
   screen=Screen::Home;redraw=true;
   assert(tap(55,225,"BLE-DRONE",false)==Cyd32UiAction::None);
   assert(screen==Screen::Home);
@@ -63,17 +64,18 @@ int main(){
   printf("SUITE_LOCK_OK\n");
 
   // ---- 2. failed start visible on HOME ----
-  cyd32UiSetRadioError("AP_MAC_MISMATCH");show(Screen::Home);
-  { std::string t=drawn();assert(has(t,"START FAILED"));assert(has(t,"AP_MAC_MISMATCH")); }
+  cyd32UiSetRadioStarting("WIFI-AXON");cyd32UiSetRadioError("AP_MAC_MISMATCH");show(Screen::Home);
+  { std::string t=drawn();assert(has(t,"RETRY >"));assert(has(t,"AP_MAC_MISMATCH")); }
   cyd32UiSetRadioStarting("WIFI-AXON");show(Screen::Home);
-  { std::string t=drawn();assert(has(t,"STARTING"));assert(!has(t,"START FAILED")); }
+  { std::string t=drawn();assert(has(t,"STARTING"));assert(!has(t,"RETRY >")); }
   cyd32UiSetRadioError(nullptr);show(Screen::Home);
-  { std::string t=drawn();assert(!has(t,"START FAILED")); }
+  { std::string t=drawn();assert(!has(t,"RETRY >")); }
   printf("START_FAILED_OK\n");
 
   // ---- minor: long on-air name shows the unique case ID ----
   selected=300;show(Screen::Home,kScenarios[300].id);
-  { std::string t=drawn();assert(has(t,kScenarios[300].id)); }
+  // The distinguishing OUI must be visible (vendor-first name, or the ID).
+  { std::string t=drawn();assert(has(t,"D03F27")); }
   // ---- minor: truncation is marked ----
   category=DeviceCategory::Axon;page=0;show(Screen::Library);
   { std::string t=drawn();assert(has(t,"adver..")); }
@@ -97,10 +99,11 @@ int main(){
   assert(tap(200,300,"BLE-DRONE",false)==Cyd32UiAction::None);
   assert(tap(200,300,nullptr,true)==Cyd32UiAction::None);
   screen=Screen::Home;redraw=true;
-  assert(tap(200,300,nullptr,false)==Cyd32UiAction::Suite);
+  assert(tap(200,300,nullptr,false)==Cyd32UiAction::None);
+  assert(screen==Screen::SuiteConfirm);
   // 2. failure visible in portrait
-  cyd32UiSetRadioError("SOFTAP_START");show(Screen::Home);
-  { std::string t=drawn();assert(has(t,"FAILED: SOFTAP_START")); }
+  cyd32UiSetRadioStarting("WIFI-AXON");cyd32UiSetRadioError("SOFTAP_START");show(Screen::Home);
+  { std::string t=drawn();assert(has(t,"RETRY: SOFTAP_START")); }
   cyd32UiSetRadioError(nullptr);
   // 3. portrait HEALTH keeps its own rows across 1 s refreshes
   show(Screen::Diagnostics);

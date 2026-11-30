@@ -13,7 +13,9 @@ TAGS=('CYD32-ST7798','WAVESHARE-C5-28','ESP32-S3')
 class PublicReleaseTests(unittest.TestCase):
     def test_mainline_version_is_visible_on_every_board(self):
         source=(ROOT/'src/main.cpp').read_text(encoding='utf-8')
-        self.assertIn('#define SQE_FIRMWARE_VERSION "%s"'%MAINLINE,source)
+        info=(ROOT/'include/sqe_build_info.h').read_text(encoding='utf-8')
+        self.assertIn('#define SQE_FIRMWARE_VERSION "%s"'%MAINLINE,info)
+        self.assertIn('#include "sqe_build_info.h"',source)
         for board in ('ESP32-C5-Waveshare-2.8','ESP32-2432S032R-ST7798','ESP32-S3'):
             self.assertIn('"BOOT,SquachEmit," SQE_FIRMWARE_VERSION ",%s'%board,source)
         self.assertEqual(source.count('"BOOT,SquachEmit," SQE_FIRMWARE_VERSION'),3)
@@ -22,14 +24,14 @@ class PublicReleaseTests(unittest.TestCase):
 
     def test_profile_versions_match_release_name_and_test_count(self):
         p=json.loads((ROOT/'tools/active_firmware_profile.json').read_text())
-        self.assertEqual(p['scenario_count'],362)
-        self.assertEqual(len(json.loads((ROOT/'tests/cases.json').read_text())),362)
+        self.assertEqual(p['scenario_count'],369)
+        self.assertEqual(len(json.loads((ROOT/'tests/cases.json').read_text())),369)
         self.assertEqual(set(p['builds']),{'cyd32-st7798','c5-waveshare-28','s3-devkit'})
         for board,record in p['builds'].items():
             with self.subTest(board=board):
                 self.assertIn(MAINLINE,record['title'])
                 self.assertIn(MAINLINE,record['version'])
-                self.assertIn('362',record['summary'])
+                self.assertIn('369',record['summary'])
                 self.assertIn('SHA-256',record['summary'])
                 self.assertGreaterEqual(len(record['highlights']),4)
 

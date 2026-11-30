@@ -237,9 +237,9 @@ def publish_workbench(output: Path) -> None:
             raise ValueError(f'missing workbench asset: {path}')
         shutil.copyfile(path, out / name)
     # The public page verifies LAB transmitter firmware as well as stable.
-    # Keep the stable firmware's 362-case manifest unchanged. Pin the site
-    # catalog separately to the reviewed R14.39 369-case source so a public
-    # Workbench deployment never silently changes stable firmware metadata.
+    # The firmware manifest (tests/cases.json) must match the active profile.
+    # The site catalog stays pinned to the reviewed R14.39 369-case source so a
+    # Workbench deployment never silently changes firmware metadata.
     cases = root / 'workbench' / 'catalog-369.json'
     content = json.loads(cases.read_text(encoding='utf-8'))
     stable = json.loads((root / 'tests' / 'cases.json').read_text(encoding='utf-8'))
@@ -273,7 +273,7 @@ def build(source_manifest: Path, output: Path) -> dict:
     if not isinstance(data.get('sources'),list): raise ValueError('sources must be a list')
     if output.exists(): shutil.rmtree(output)
     output.mkdir(parents=True)
-    for filename in ('index.html','style.css','app.js'):
+    for filename in ('index.html','style.css','version-check.js','app.js'):
         shutil.copyfile(SOURCE/filename, output/filename)
     publish_workbench(output)
     (output/'.nojekyll').write_bytes(b'')
