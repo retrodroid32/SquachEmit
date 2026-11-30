@@ -235,7 +235,7 @@
   updateBaudControls();
   // ---- Which build is on the connected board (VERSION reply) ----
   // VERSION,<firmware>,<commit or local>,<board>,<cases>. Firmware older than
-  // v1.2.0-dev answers ERROR,unknown_command instead.
+  // v1.2.0 answers ERROR,unknown_command instead.
   const check = (typeof self !== 'undefined' && self.SquachVersionCheck) || null;
   let running = null, versionAskedAt = 0, lineBuf = '';
   function runningText() { return check ? check.describe(running, selected, boardLabel) : ''; }

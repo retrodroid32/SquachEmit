@@ -1,10 +1,11 @@
-# Device-type test library (CYD 3.2 LAB)
+# Device-type test library (CYD 3.2)
 
-## v1.2.0-dev LAB — upstream v1.50.0 plus fork-only signatures (369 fixtures)
+## v1.2.0 — upstream v1.50.0 plus fork-only signatures (369 fixtures)
 
-This LAB extends the public 172-case catalog by 66 upstream-derived and
-17 fork-only synthetic fixtures, and corrects 24 expected labels against the pinned
-SquachWatch v1.50.0 source. Its **14** alphabetic device libraries are:
+Public release v1.2.0 extends the v1.1.0 172-case catalog with 66
+upstream-derived, 17 fork-only, 111 upstream Wi-Fi OUI and 3 BLE service-UUID
+synthetic fixtures (369 total), and corrects 24 expected labels against the
+pinned SquachWatch v1.50.0 source. Its **14** alphabetic device libraries are:
 ALPR; AXON; CAMERAS / DASHCAMS; DRONES / REMOTE ID; FLOCK;
 GENERAL / CONTROLS; HACKER DEVICES; IBEACON; LISTENERS; RAVEN; RING;
 SERIAL MODULES; SMART GLASSES; TRACKERS.

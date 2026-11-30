@@ -20,7 +20,7 @@
   function describe(running, selected, boardLabel) {
     if (!running) return '';
     if (running === 'old')
-      return 'CONNECTED BOARD: SquachEmit firmware older than v1.2.0-dev (no VERSION command). ' +
+      return 'CONNECTED BOARD: SquachEmit firmware older than v1.2.0 (no VERSION command). ' +
              'Installing the selected build will update it.';
     const label = typeof boardLabel === 'function' ? boardLabel : (b) => b;
     const parts = [`CONNECTED BOARD: SquachEmit ${running.version} · build ${running.sha.slice(0, 8)} · ` +
