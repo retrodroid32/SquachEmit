@@ -396,8 +396,9 @@ assert.equal(core.status(earlyHit,catalog),'TP');
 assert.match(earlyHit.notes,/AUTO SquachWatch LOG/);
 assert.match(app,/Application SHA-256 checksum detected/);
 // Exercise actual batch END settling with deterministic fake timers.
-const batchHandler=app.slice(app.indexOf('  function onBatchTruth('),app.indexOf('  async function startBatch('));
-function evidenceScenario(trial, retryCount=0, transmitterOnly=false, pauseRequested=false){
+const retryHelper=app.slice(app.indexOf('  function retryBatchAttempt('),app.indexOf('  function advanceBatch('));
+const batchHandler=retryHelper+app.slice(app.indexOf('  function onBatchTruth('),app.indexOf('  async function startBatch('));
+function evidenceScenario(trial, retryCount=0, transmitterOnly=false, pauseRequested=false, eventType='END', eventStatus='ok'){
   const timers=[],advances=[];
   const current={id:trial.id,seq:trial.seq,begun:true,finished:false};
   const batch={active:true,current,index:0,evidenceRetries:retryCount,pauseRequested,
@@ -407,7 +408,8 @@ function evidenceScenario(trial, retryCount=0, transmitterOnly=false, pauseReque
     ui:{authorization:{checked:true}},updateButtons(){},updateBatchUi(){},
     advanceBatch(...args){advances.push(args)},startBatchStep(){},
     setTimeout(fn){timers.push(fn);return timers.length},clearTimeout(){}};
-  vm.runInNewContext(batchHandler+'\nonBatchTruth({event:"END",id:batch.current.id,seq:batch.current.seq,status:"ok"});',ctx);
+  ctx.eventType=eventType;ctx.eventStatus=eventStatus;
+  vm.runInNewContext(batchHandler+'\nonBatchTruth({event:eventType,id:batch.current.id,seq:batch.current.seq,status:eventStatus});',ctx);
   return {batch,timers,advances};
 }
 const incomplete={...earlyHit,_autoHit:null,_baseline:null,_logSnapshots:0,window:'',observed:''};
@@ -452,10 +454,56 @@ const negativeId=Object.keys(catalog).find(id=>catalog[id].expected==='NONE');
 assert.ok(negativeId,'catalog includes negative controls');
 const negative=evidenceScenario({...incomplete,id:negativeId,_baseline:{},_logSnapshots:2});
 negative.timers.shift()();
-assert.equal(negative.advances.length,1,'negative control with healthy silence is not retransmitted');
-const negativeTransport=evidenceScenario({...incomplete,id:negativeId},1);
+assert.equal(negative.advances.length,0,'unverified negative control also retries');
+assert.equal(negative.batch.evidenceRetries,1);
+const negativeTransport=evidenceScenario({...incomplete,id:negativeId},3);
 negativeTransport.timers.shift()();
-assert.equal(negativeTransport.advances.length,1,'negative transport retry stays limited to one');
+assert.equal(negativeTransport.advances.length,0,'negative transport receives four retries');
+assert.equal(negativeTransport.batch.evidenceRetries,4);
+const negativeExhausted=evidenceScenario({...incomplete,id:negativeId},4);
+negativeExhausted.timers.shift()();
+assert.equal(negativeExhausted.advances.length,1,'negative attempts capped at five');
+const wrongRetry=evidenceScenario({...earlyHit,observed:'OTHER'});
+assert.equal(wrongRetry.advances.length,0,'incorrect positive classification retries');
+assert.equal(wrongRetry.batch.evidenceRetries,1);
+const falsePositiveRetry=evidenceScenario({...earlyHit,id:negativeId});
+assert.equal(falsePositiveRetry.advances.length,0,'false positive retries');
+assert.equal(falsePositiveRetry.batch.evidenceRetries,1);
+const falseNegativeRetry=evidenceScenario({...earlyHit,observed:'NONE',_autoHit:null,notes:'SCAN-VERIFIED: independent receiver scan continuity'});
+falseNegativeRetry.timers.shift()();
+assert.equal(falseNegativeRetry.advances.length,0,'verified false negative retries');
+const trueNegative=evidenceScenario({...earlyHit,id:negativeId,observed:'NONE',_autoHit:null,notes:'SCAN-VERIFIED: independent receiver scan continuity'});
+trueNegative.timers.shift()();
+assert.equal(trueNegative.advances.length,1,'verified true negative stops retries');
+const radioError=evidenceScenario(incomplete,0,false,false,'ERROR','radio_start_failed');
+assert.equal(radioError.advances[0][3],true,'known radio start failure eligible for retry');
+const terminalError=evidenceScenario(incomplete,0,false,false,'END','remote_rotation_failed');
+assert.equal(terminalError.advances[0][3],true,'terminal transmitter failure eligible for retry');
+const stoppedError=evidenceScenario(incomplete,0,false,false,'END','stopped');
+assert.equal(stoppedError.advances[0][3],false,'operator stop never retries');
+const unknownError=evidenceScenario(incomplete,0,false,false,'ERROR','unknown');
+assert.equal(unknownError.advances[0][3],false,'unknown error must halt safely');
+// Exercise actual failure router as well as END handler. Recoverable errors
+// must preserve queue index and failed attempt count; ambiguous errors halt.
+const failureRouter=retryHelper+app.slice(app.indexOf('  function advanceBatch('),app.indexOf('  function onBatchTruth('));
+function failureScenario(recoverable,retryCount){
+  const timers=[],halts=[],batch={active:true,index:0,current:{id:'BLE-FLOCK-MFG'},queue:[{}],
+    evidenceRetries:retryCount,failures:0,endTimer:null,gap:3};
+  const ctx={batch,runToken:0,transmitting:true,devices:{emitter:{port:{}},receiver:{port:{}}},
+    ui:{authorization:{checked:true}},cancelRunAck(){},updateButtons(){},
+    setTimeout(fn){timers.push(fn);return timers.length},clearTimeout(){},
+    endBatch(...args){halts.push(args)},startBatchStep(){}};
+  ctx.recoverable=recoverable;
+  vm.runInNewContext(failureRouter+'\nadvanceBatch("transmitter failure",true,true,recoverable);',ctx);
+  return {batch,halts,timers};
+}
+const failedRecoverable=failureScenario(true,0);
+assert.equal(failedRecoverable.batch.failures,1);
+assert.equal(failedRecoverable.batch.evidenceRetries,1);
+assert.equal(failedRecoverable.batch.index,0);
+assert.equal(failedRecoverable.halts.length,0);
+assert.equal(failureScenario(true,4).halts.length,1,'exhausted transmitter errors halt, not count as complete');
+assert.equal(failureScenario(false,0).halts.length,1,'ambiguous transmitter errors halt');
 const provisionalRetry=evidenceScenario({...incomplete,_baseline:{},_logSnapshots:2,_autoCandidate:{mac:'02:00:00:00:00:01'},observed:'FLOCK'});
 provisionalRetry.timers.shift()();
 assert.equal(provisionalRetry.batch.evidenceRetries,1,'unverified provisional sighting also retries');
