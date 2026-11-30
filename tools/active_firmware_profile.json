@@ -3,24 +3,24 @@
   "scenario_count": 369,
   "firmware_sources": {
     "SquachEmit.ino": "90b4205813a2f7885bc1e12ce7431eebf7249f45",
-    "include": "95a6bc80df85866fb6070424cf0a5f31667ec585",
+    "include": "146be25a696c89a3e50cea3451c603f5e97104df",
     "lib": "bbb71a1b441d98f3ada5d709c4b67a1c3395d161",
     "platformio.ini": "c3ff3725248b4c67d60da6903982515031c501f6",
-    "src": "7541efa8177b55130b96aa43aadb368da20cf9eb"
+    "src": "da98944480e1036c4e6bf9b6de8e30ce9d36d077"
   },
   "builds": {
     "cyd32-st7798": {
-      "title": "SquachEmit v1.2.0-dev CYD 3.2 LAB — 369 RF Cases, Safer Touch Controls",
+      "title": "SquachEmit v1.2.0-dev CYD 3.2 LAB — 369 RF Cases, Category Runs & Faster Testing",
       "version": "v1.2.0-dev MAINLINE · 369 cases",
-      "summary": "v1.2.0-dev LAB: SUITE can no longer restart the full suite mid-test, portrait buttons now do what their labels say (Details' NEXT used to start RF), failed starts show on HOME, and portrait HEALTH/MENU display bugs are fixed. Also fixes a favorites overflow for cases 256–361 (saved favorites migrate) and gives each board unique synthetic BLE/Wi-Fi addresses (all addresses change once). 369 bounded synthetic cases; physical receiver validation pending. SHA-256 multi-part CYD 3.2 flashing.",
+      "summary": "v1.2.0-dev LAB: RUN ALL per device category with a confirm screen (count + time), live suite progress on Home, RETRY after a failed start, last-three recent cases on Home, stock vs fork expectations on Details, vendor-first case names and the build shown on the Firmware screen. Also: SUITE can't restart mid-test, portrait buttons match their actions, favorites overflow fixed, unique per-board addresses, 7 fork-only cases. 369 bounded synthetic cases; physical receiver validation pending. SHA-256 multi-part CYD 3.2 flashing.",
       "highlights": [
-        "Adds the 7 fork-only cases (Inspired Flight and ZeroZero drone OUIs; BT04, JDY-09, JDY-10, JDY-17, SPP-C serial-module names), so the Workbench can run all 369.",
-        "SUITE is inert while a test or suite is running; tapping beside STOP no longer restarts the full suite.",
-        "Portrait footer buttons show their real action; Details' right button (previously labelled NEXT) is RUN and inert while busy.",
-        "Failed radio starts show START FAILED on home; portrait HEALTH/MENU display fixes; truncated text marked with '..'.",
-        "Fixed a favorites memory overflow for cases 256–361 that could corrupt UI state or add unstarred cases to PLAYLIST; saved favorites migrate automatically.",
-        "Unique on-air addresses per board: two emitters from the same production batch no longer transmit identical BLE/Wi-Fi MACs (all addresses change once versus v1.1.0).",
-        "Serial RUN rejects malformed durations (e.g. 12abc) and overlong command lines instead of executing a truncated command."
+        "RUN ALL on a category's library page runs one device family; SUITE and RUN ALL confirm the case count and time first.",
+        "Home shows suite progress and time left, offers your last three cases as one-tap chips, and RETRY after a failed start.",
+        "Details shows what stock and fork SquachWatch should report; vendor-prefix cases read like 'Wyze camera D03F27'.",
+        "Serial: FIND <text>, RUN <n>, SUITE <category>, VERSION; the Firmware screen and BUILD report the exact commit.",
+        "SUITE can't restart mid-test; portrait buttons show their real action; portrait HEALTH/MENU display fixes.",
+        "Fixed a favorites memory overflow for cases 256–361; unique on-air addresses per board (all addresses change once).",
+        "Adds the 7 fork-only cases; 369 bounded synthetic cases; physical receiver pass/fail unverified."
       ]
     },
     "c5-waveshare-28": {
@@ -28,11 +28,11 @@
       "version": "v1.2.0-dev MAINLINE · 369 cases",
       "summary": "v1.2.0-dev LAB: gives each board unique synthetic BLE/Wi-Fi addresses (two emitters from one batch no longer collide; all addresses change once) and hardens serial RUN parsing. 369 bounded synthetic cases incl. 7 fork-only fixtures; physical receiver validation pending. SHA-256 multi-part flashing for Waveshare ESP32-C5 2.8.",
       "highlights": [
+        "Serial: FIND <text>, RUN <n>, SUITE <category> (one device family) and VERSION; BUILD reports the exact CI commit for the Workbench.",
         "Adds the 7 fork-only cases (Inspired Flight and ZeroZero drone OUIs; BT04, JDY-09, JDY-10, JDY-17, SPP-C serial-module names), so the Workbench can run all 369.",
         "Touch SUITE is ignored while a test or suite is running, so it cannot restart the suite mid-test.",
         "Unique on-air addresses per board: two emitters from the same production batch no longer transmit identical BLE/Wi-Fi MACs (all addresses change once versus v1.1.0).",
         "Vendor-prefix Wi-Fi cases carry the board's own NIC bytes as the synthetic suffix.",
-        "Serial RUN rejects malformed durations (e.g. 12abc) and overlong command lines instead of executing a truncated command.",
         "Boot banner reports v1.2.0-dev: unreleased mainline after the 172-case v1.1.0 release.",
         "369 bounded synthetic BLE/Wi-Fi cases; LAB only, physical receiver pass/fail unverified; no automatic RF transmission."
       ]
@@ -42,10 +42,10 @@
       "version": "v1.2.0-dev MAINLINE · 369 cases",
       "summary": "v1.2.0-dev LAB: gives each board unique synthetic BLE/Wi-Fi addresses (two emitters from one batch no longer collide; all addresses change once) and hardens serial RUN parsing. 369 bounded synthetic cases incl. 7 fork-only fixtures; physical receiver validation pending. SHA-256 multi-part flashing for ESP32-S3 DevKit.",
       "highlights": [
+        "Serial: FIND <text>, RUN <n>, SUITE <category> (one device family) and VERSION; BUILD reports the exact CI commit for the Workbench.",
         "Adds the 7 fork-only cases (Inspired Flight and ZeroZero drone OUIs; BT04, JDY-09, JDY-10, JDY-17, SPP-C serial-module names), so the Workbench can run all 369.",
         "Unique on-air addresses per board: two emitters from the same production batch no longer transmit identical BLE/Wi-Fi MACs (all addresses change once versus v1.1.0).",
         "Vendor-prefix Wi-Fi cases carry the board's own NIC bytes as the synthetic suffix.",
-        "Serial RUN rejects malformed durations (e.g. 12abc) and overlong command lines instead of executing a truncated command.",
         "Boot banner reports v1.2.0-dev: unreleased mainline after the 172-case v1.1.0 release.",
         "369 bounded synthetic BLE/Wi-Fi cases; LAB only, physical receiver pass/fail unverified; no automatic RF transmission."
       ]
