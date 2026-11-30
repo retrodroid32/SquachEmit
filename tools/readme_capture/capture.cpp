@@ -60,17 +60,17 @@ int main(int argc,char** argv){
  tap(263,225); // DONE, return to the home display without erasing saved time.
  hold("home",5);
  tap(32,225);
- hold("categories",6);    // AXON, DRONES, FLOCK, GENERAL
+ hold("categories",6);    // ALPR, AXON, CAMERAS, DRONES
  tap(245,225);
- hold("categories",6);    // HACKER, IBEACON, RAVEN, SERIAL
+ hold("categories",6);    // FLOCK, GENERAL, HACKER, IBEACON
  tap(245,225);
- hold("categories",6);    // SMART GLASSES, TRACKERS
+ hold("categories",6);    // LISTENERS, RAVEN, RING, SERIAL
  tap(156,225);
  hold("categories",4);
  tap(156,225);
  hold("categories",4);
- // Select DRONES / REMOTE ID from the first alphabetized category page.
- tap(50,98);
+ // Select DRONES / REMOTE ID (4th row) from the first alphabetized category page.
+ tap(50,176);
  hold("categories",6);
  // Navigate through alphabetically sorted Drones tests.
  tap(250,225);

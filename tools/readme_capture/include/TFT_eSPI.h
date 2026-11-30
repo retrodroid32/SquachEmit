@@ -8,6 +8,7 @@
 #include "tft_espi_fonts.h"
 namespace MockDisplay {
   class TFTMarker;
+  inline std::string printedText;
   inline bool touch=false;
   inline unsigned completedBandPushes=0;
   // Direct TFT rect writes into the portrait countdown region are a
@@ -227,6 +228,10 @@ public:
  }
  void print(const char* s){
    if(!s)return;
+   // Test-only text log of every drawn label (bounded; tests clear it).
+   if(MockDisplay::printedText.size()<(1u<<20)){
+     MockDisplay::printedText+=s;MockDisplay::printedText+='\n';
+   }
    for(const unsigned char* c=(const unsigned char*)s;*c;c++){
      drawGlyph(*c,cx,cy);
      cx+=charWidth(*c);

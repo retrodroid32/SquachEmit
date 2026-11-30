@@ -166,7 +166,17 @@ void fit(int x,int y,const char* s,int width,uint16_t col,uint8_t font=2) {
   lcd.setTextFont(font);
   char b[64]={0};
   strncpy(b,s,sizeof(b)-1);
-  while(b[0]&&lcd.textWidth(b)>width)b[strlen(b)-1]='\0';
+  if(lcd.textWidth(b)>width){
+    // Cut at a character boundary and mark it, so a truncated name never
+    // looks like a complete (different) one.
+    size_t n=strlen(b);
+    while(n>0){
+      b[--n]='\0';
+      if(n+2<sizeof(b)){b[n]='.';b[n+1]='.';b[n+2]='\0';}
+      if(lcd.textWidth(b)<=width)break;
+      b[n]='\0';
+    }
+  }
   label(x,y,b,col,font);
 }
 uint16_t blend(uint16_t a,uint16_t b,uint8_t t) {
@@ -296,6 +306,12 @@ void drawTxBeacon(int cx,int cy,bool transmitting){
   lcd.drawLine(cx+11,cy+3,cx+9,cy+5,col);
   if(transmitting)lcd.fillCircle(cx,cy,1,kWhite);
 }
+// No RTC/NTP on this board: show uptime rather than a permanent --:-- .
+void uptimeStamp(){
+  const unsigned long mins=millis()/60000UL;
+  char up[16];snprintf(up,sizeof(up),"UP %lu:%02lu",mins/60UL,mins%60UL);
+  label(43,3,up,kMuted);
+}
 void titleBar(){
   for(int x=0;x<kW;++x){
     const uint16_t c=x<160?blend(kPurple,kCyan,(uint8_t)(x*255/160)):
@@ -326,9 +342,9 @@ void titleBar(){
     localtime_r(&epoch,&current);
     char stamp[20];strftime(stamp,sizeof(stamp),"%m/%d %H:%M",&current);
     label(43,3,stamp,kWhite);
-  }else label(43,3,"--/-- --:--",kMuted);
+  }else uptimeStamp();
 #else
-  label(43,3,"--/-- --:--",kMuted);
+  uptimeStamp();
 #endif
   drawBatteryStatus(259,7);
   drawTxBeacon(298,7,onAirIndicator);
@@ -357,13 +373,23 @@ void persistUiSettings(){
     prefs.end();
   }else Serial.println("WARN,SETTINGS_SAVE_UNAVAILABLE");
 }
-void button(int x,int y,int w,int h,const char* s,bool pressed=false){
+void button(int x,int y,int w,int h,const char* s,bool pressed=false,bool disabled=false){
   lcd.fillRect(x,y,w,h,pressed?kPurple:kBg);
-  lcd.drawRect(x,y,w,h,kPurple);
+  lcd.drawRect(x,y,w,h,disabled?kMuted:kPurple);
   lcd.setTextFont(1);
   const int width=lcd.textWidth(s);
-  label(x+(w-width)/2,y+(h-8)/2,s,pressed?kWhite:kCyan);
+  label(x+(w-width)/2,y+(h-8)/2,s,pressed?kWhite:disabled?kMuted:kCyan);
 }
+// Footer with optional greyed-out (inert) left/right buttons.
+void footerState(const char* a,const char* b,const char* c,bool aOff,bool cOff){
+  button(8,kFooterY,96,kFooterH,a,false,aOff);
+  if(b&&*b)button(112,kFooterY,96,kFooterH,b);
+  if(c&&*c)button(216,kFooterY,96,kFooterH,c,false,cOff);
+}
+// While RF or a suite is active, SUITE must never restart the 362-case
+// suite (it sits beside STOP on a resistive panel) and TESTS/TX TIME are
+// inert because landscape returns to HOME during TX.
+bool radioLocked(const char* active,bool suite){return (active&&*active)||suite;}
 void footer(const char* a,const char* b,const char* c){
   button(8,kFooterY,96,kFooterH,a);
   if(b&&*b)button(112,kFooterY,96,kFooterH,b);
@@ -728,22 +754,38 @@ void statusStrip(const char* active,bool suite){
   lcd.fillRect(0,183,320,29,kBg);
   lcd.drawFastHLine(6,182,308,kPurple);
   const bool starting=!(active&&*active) && radioStartingProfile[0];
-  label(12,186,active&&*active?"ON AIR":starting?"STARTING":
+  // A failed RUN must be visible where the user tapped, not only on the
+  // Diagnostics page. Cleared by the next start attempt or a successful TX.
+  const bool failed=!(active&&*active)&&!starting&&radioStartError[0];
+  label(12,186,active&&*active?"ON AIR":starting?"STARTING":failed?"START FAILED":
         playlistRunning?(playlistPaused?"PAUSED":"PLAYLIST"):suite?"SUITE":"ACTIVITY >",
-        active&&*active?kPink:(starting?kYellow:kGreen));
+        active&&*active?kPink:(starting?kYellow:failed?kPink:kGreen));
   // Time control is an explicit tap target; it does not overlap the countdown.
-  lcd.drawRect(93,183,137,15,kPurple);
-  label(99,186,"TX TIME",kCyan);
+  // During TX it is inert (HOME is pinned), so it drops the [SET] hint.
+  const bool locked=radioLocked(active,suite);
+  lcd.drawRect(93,183,137,15,locked?kMuted:kPurple);
+  label(99,186,"TX TIME",locked?kMuted:kCyan);
   char timeText[20];
-  snprintf(timeText,sizeof(timeText),"%us [SET]",(unsigned)durationSeconds);
-  label(150,186,timeText,kYellow);
+  snprintf(timeText,sizeof(timeText),locked?"%us":"%us [SET]",(unsigned)durationSeconds);
+  label(150,186,timeText,locked?kMuted:kYellow);
   if(!(active&&*active))rightStatus(false,0);
   lcd.drawFastHLine(6,198,308,kPurple);
+  if(failed){
+    label(12,201,"FAILED",kPink);
+    fit(66,200,radioStartError,164,kYellow,1);
+    label(245,201,"DETAILS >",kCyan);
+    return;
+  }
   label(12,201,"PROFILE",kVaporPink);
   const Scenario* chosen=selected<kScenarioCount?&kScenarios[selected]:nullptr;
   char friendly[58]={0};
   if(chosen)scenarioDeviceName(*chosen,friendly,sizeof(friendly));
-  fit(66,200,chosen?friendly:"NONE",164,kWhite,1);
+  // The tail of a long name (often the OUI) is what tells cases apart; when
+  // the friendly name would be cut, show the full, unique case ID instead.
+  lcd.setTextFont(1);lcd.setTextSize(1);
+  const char* shown=!chosen?"NONE":
+      lcd.textWidth(friendly)<=164?friendly:chosen->id;
+  fit(66,200,shown,164,kWhite,1);
   label(245,201,"DETAILS >",kCyan);
 }
 
@@ -915,8 +957,10 @@ void homeScreen(const char* active,uint32_t remaining,bool suite){
     const int w=duration?int((elapsed*68ULL)/duration):0;
     if(w>0)lcd.fillRect(240,168,w,5,kGreen);
   }
-  footer("TESTS",(emitting||playlistRunning||suite)?"STOP":"RUN",
-         playlistRunning?(playlistPaused?"RESUME":"PAUSE"):"SUITE");
+  const bool locked=radioLocked(active,suite);
+  footerState("TESTS",(emitting||playlistRunning||suite)?"STOP":"RUN",
+         playlistRunning?(playlistPaused?"RESUME":"PAUSE"):"SUITE",
+         locked,locked&&!playlistRunning);
 }
 
 
@@ -931,8 +975,9 @@ void detailScreen(){
   fit(14,121,c?c->expected:"NONE",292,kGreen);
   const bool wifi=c&&(c->kind==Kind::WifiAp||c->kind==Kind::WifiRemoteId);
   char detail[64];
-  snprintf(detail,sizeof(detail),"RADIO: %s   CHANNEL: %u",wifi?"WIFI":"BLE",
-           wifi?(unsigned)(c->code?c->code:1u):0u);
+  // BLE advertises on all three primary advertising channels.
+  if(wifi)snprintf(detail,sizeof(detail),"RADIO: WIFI   CHANNEL: %u",(unsigned)(c->code?c->code:1u));
+  else snprintf(detail,sizeof(detail),"RADIO: BLE   CHANNELS: 37/38/39");
   label(14,146,detail,kMuted);
   snprintf(detail,sizeof(detail),"DURATION: %us   SYNTHETIC TEST",(unsigned)durationSeconds);
   label(14,174,detail,kYellow);
@@ -1177,8 +1222,9 @@ Cyd32UiAction touchPortrait(int x,int y,bool active,bool suite){
   }
   if(x<160)
     return (active||suite||playlistRunning)?Cyd32UiAction::Stop:Cyd32UiAction::Run;
-  return playlistRunning?(playlistPaused?Cyd32UiAction::PlaylistResume:
-         Cyd32UiAction::PlaylistPause):Cyd32UiAction::Suite;
+  if(playlistRunning)
+    return playlistPaused?Cyd32UiAction::PlaylistResume:Cyd32UiAction::PlaylistPause;
+  return (active||suite)?Cyd32UiAction::None:Cyd32UiAction::Suite;
 }
 
 void batteryCalibrationScreen(){
@@ -1219,7 +1265,7 @@ void settingsScreen(){
     menuRow(46,line,"TAP TO CYCLE COLORS");
     menuRow(85,fontMode?"TEXT SIZE: STANDARD":"TEXT SIZE: COMPACT","TAP TO CHANGE LIST TYPE");
     menuRow(124,"SYNTHETIC IDENTITY","SEE LAST ACTUALLY TRANSMITTED MAC");
-    menuRow(163,"CAL PORTRAIT TOUCH","ROTATE + 4-CORNER TOUCH SETUP");
+    menuRow(163,"CAL PORTRAIT TOUCH","ROTATE + 5-POINT TOUCH SETUP");
     footer("BACK","< PREV","HELP");return;
   }
   char line[50];
@@ -1245,7 +1291,7 @@ const char* const menuTitles[kMenuEntries]={
 const char* const menuHints[kMenuEntries]={
  "362 SYNTHETIC CASES","A-Z CASE FILTER","SAVED SIGNALS","LAST TRANSMISSIONS",
  "HEAP, RADIO, UPTIME","DISPLAY, ROTATION, THEME","COSTUMES AND ANIMATION",
- "FIRMWARE UPDATE STATUS","DRIVER EVENTS","USAGE AND SAFETY","BOOT AND TOUCH","FIVE SCENES"};
+ "FIRMWARE UPDATE STATUS","DRIVER EVENTS","USAGE AND SAFETY","BOOT AND TOUCH","TEN SCENES"};
 void mainMenuScreen(){
   lcd.fillScreen(kBg);titleBar();label(13,25,"SQUACHEMIT / MENU",kVaporPink,2);
   for(uint8_t i=0;i<4;++i){
@@ -1353,17 +1399,24 @@ void helpScreen(){
   label(12,192,pageLabel,kMuted);
   footer("BACK","NEXT","RECOVERY");
 }
+// ESP-IDF esp_reset_reason_t names (codes 0-10 on this core).
+const char* resetReasonName(unsigned code){
+  static const char* const names[]={"UNKNOWN","POWER-ON","EXTERNAL PIN","SOFTWARE",
+    "PANIC / CRASH","INTERRUPT WDT","TASK WDT","OTHER WDT","DEEP SLEEP WAKE",
+    "BROWNOUT","SDIO"};
+  return code<sizeof(names)/sizeof(names[0])?names[code]:"OTHER";
+}
 void recoveryScreen(){
   lcd.fillScreen(kBg);titleBar();
   label(12,26,"BOOT / RECOVERY INFO",kVaporPink,2);
   char msg[58];
-  snprintf(msg,sizeof(msg),"RESET REASON CODE: %u",resetReasonCode);
+  snprintf(msg,sizeof(msg),"RESET: %s (%u)",resetReasonName(resetReasonCode),resetReasonCode);
   label(12,68,msg,kCyan,2);
   label(12,105,"NO RF TRANSMISSION ON BOOT",kGreen);
   label(12,133,"BAD PORTRAIT TOUCH?",kWhite);
   lcd.fillRoundRect(11,153,298,39,4,kPurple);
   label(24,164,"CAL PORTRAIT TOUCH",kWhite,2);
-  label(12,198,"IDLE ONLY / FOUR CORNERS",kMuted);
+  label(12,198,"IDLE ONLY / FIVE POINTS",kMuted);
   footer("BACK","HELP","HOME");
 }
 
@@ -1438,6 +1491,9 @@ void historyScreen(){
     if(h)snprintf(sub,sizeof(sub),"%s  |  UPTIME %lus",
                   h->status,(unsigned long)h->uptime);
     menuRow(45+(int)row*37,h?h->id:"",h?sub:"");
+    // Failures and interrupted runs must stand out from successful ones.
+    if(h&&strcmp(h->status,"ok")!=0)
+      fit(15,45+(int)row*37+23,sub,282,strstr(h->status,"fail")?kPink:kYellow,1);
   }
   label(12,196,"TX RESULTS ONLY - NOT RX DETECTIONS",kMuted);
   footer("BACK","< PREV","NEXT >");
@@ -1574,9 +1630,12 @@ Cyd32UiAction touchHome(int x,int y,bool active,bool suite){
     return Cyd32UiAction::None;
   }
   if(y>=kFooterY){
+    if(x<213&&x>=108)return (active||suite||playlistRunning)?Cyd32UiAction::Stop:Cyd32UiAction::Run;
+    if(playlistRunning&&x>=213)
+      return playlistPaused?Cyd32UiAction::PlaylistResume:Cyd32UiAction::PlaylistPause;
+    if(active||suite)return Cyd32UiAction::None; // TESTS and SUITE are inert on air
     if(x<108){openedFromMainMenu=false;quickFromCategories=false;screen=Screen::Categories;redraw=true;return Cyd32UiAction::None;}
-    if(x<213)return (active||suite||playlistRunning)?Cyd32UiAction::Stop:Cyd32UiAction::Run;
-    return playlistRunning?(playlistPaused?Cyd32UiAction::PlaylistResume:Cyd32UiAction::PlaylistPause):Cyd32UiAction::Suite;
+    return Cyd32UiAction::Suite;
   }
   if(!active&&!suite&&x<93&&y>=183&&y<199){
     screen=Screen::Activity;redraw=true;return Cyd32UiAction::None;
@@ -1833,6 +1892,38 @@ void portraitRow(int y,const char* head,const char* sub){
   lcd.fillRect(5,y,230,44,kBg);lcd.drawRect(5,y,230,44,kPurple);
   fit(13,y+5,head,212,kCyan,2);if(sub)fit(13,y+25,sub,212,kMuted,1);
 }
+// Labels for the portrait middle/right footer, mirroring the landscape
+// footer of the same page (portrait taps are routed to those handlers).
+void portraitFooterLabels(const char* active,bool suite,const char*& mid,
+                          const char*& right,bool& rightOff){
+  const bool onAir=active&&*active;
+  rightOff=false;
+  switch(screen){
+    case Screen::Home:mid="RUN";right="SUITE";rightOff=radioLocked(active,suite);break;
+    case Screen::MainMenu:mid=menuPage?"< PREV":"";right=menuPage<2?"NEXT >":"";break;
+    case Screen::Duration:mid="RESET 12";right="DONE";break;
+    case Screen::Details:mid="FAVORITES";right="RUN";rightOff=onAir||suite||playlistRunning;break;
+    case Screen::Diagnostics:mid="REFRESH";right="HOME";break;
+    case Screen::Activity:mid="EVIDENCE";right="DETAILS";break;
+    case Screen::Evidence:mid="DETAILS";right="HOME";break;
+    case Screen::Identity:mid="HELP";right="RECOVERY";break;
+    case Screen::Recovery:mid="HELP";right="HOME";break;
+    case Screen::Help:mid="NEXT";right="RECOVERY";break;
+    case Screen::Settings:mid=settingsMore?"< PREV":"MORE >";right=settingsMore?"HELP":"BATTERY";break;
+    case Screen::OtaInfo:mid="";right="MENU";break;
+    default:mid="< PREV";right="NEXT >";break; // paged lists
+  }
+}
+// Live rows 0-2 of portrait HEALTH (same text as portraitPage draws).
+void portraitDiagValues(){
+  char value[40];
+  snprintf(value,sizeof(value),"%lu BYTES",(unsigned long)ESP.getFreeHeap());
+  portraitRow(65,"FREE HEAP",value);
+  snprintf(value,sizeof(value),"%lu BYTES",(unsigned long)ESP.getMaxAllocHeap());
+  portraitRow(114,"LARGEST BLOCK",value);
+  snprintf(value,sizeof(value),"%lu SEC",(unsigned long)(millis()/1000));
+  portraitRow(163,"UPTIME",value);
+}
 void portraitPage(const char* active,uint32_t remaining,bool suite){
   // Every page shares the same logical Screen and selection in both rotations.
   lcd.fillScreen(kBg);
@@ -1842,7 +1933,7 @@ void portraitPage(const char* active,uint32_t remaining,bool suite){
   lcd.fillRoundRect(5,3,46,27,3,kWhite);
   for(int y=10;y<=22;y+=6)lcd.drawFastHLine(16,y,23,kInk);
   label(81,9,"SQUACHEMIT",kWhite);
-  drawBatteryStatus(190,13);
+  drawBatteryStatus(184,13); // leave a gap before the radio glyph
   drawTxBeacon(221,13,active&&*active);
   const char* name=screen==Screen::Home?"HOME":screen==Screen::MainMenu?"MENU":
     screen==Screen::Categories?"TEST LIBRARY":screen==Screen::Library?"SIGNALS":
@@ -1856,7 +1947,14 @@ void portraitPage(const char* active,uint32_t remaining,bool suite){
     screen==Screen::Help?"HELP":screen==Screen::Identity?"IDENTITY":"RECOVERY";
   // HOME is already evident from the main scene; printing "HOME" here
   // was an unexplained extra line above the SquachWatch background.
-  if(screen!=Screen::Home)label(12,37,name,kVaporPink,2);
+  char libraryTitle[48];
+  if(screen==Screen::Library){
+    const size_t pages=(totalMatches()+3)/4;
+    snprintf(libraryTitle,sizeof(libraryTitle),"%s %u/%u",deviceCategoryName(category),
+             (unsigned)page+1,(unsigned)(pages?pages:1));
+    name=libraryTitle;
+  }
+  if(screen!=Screen::Home)fit(12,37,name,224,kVaporPink,2);
   else label(78,42,"HOLD SCREEN 5s: CAL TOUCH",kMuted);
   if(screen==Screen::QuickFilter){
     char filterInfo[28];
@@ -1936,12 +2034,16 @@ void portraitPage(const char* active,uint32_t remaining,bool suite){
     const Scenario* current=selected<kScenarioCount?&kScenarios[selected]:nullptr;
     fit(12,246,current?current->id:"NO PROFILE",216,kCyan);
     char status[42];
-    snprintf(status,sizeof(status),active&&*active?"TX %lus LEFT":"TX TIME %us",
+    const bool failed=!(active&&*active)&&!radioStartingProfile[0]&&radioStartError[0];
+    if(failed)snprintf(status,sizeof(status),"FAILED: %s",radioStartError);
+    else snprintf(status,sizeof(status),active&&*active?"TX %lus LEFT":"TX TIME %us",
              (unsigned long)(active&&*active?(remaining+999)/1000:durationSeconds));
-    fit(12,267,status,216,active&&*active?kGreen:kYellow);
+    fit(12,267,status,216,failed?kPink:active&&*active?kGreen:kYellow);
+    const bool locked=radioLocked(active,suite);
     button(3,287,74,30,"TESTS");
-    button(83,287,74,30,active||suite?"STOP":"RUN");
-    button(163,287,74,30,"SUITE");
+    button(83,287,74,30,locked||playlistRunning?"STOP":"RUN");
+    button(163,287,74,30,playlistRunning?(playlistPaused?"RESUME":"PAUSE"):"SUITE",
+           false,locked&&!playlistRunning);
     return;
   }
   if(screen==Screen::BatteryCalibration){
@@ -2006,7 +2108,7 @@ void portraitPage(const char* active,uint32_t remaining,bool suite){
       }else{
         static const char* theme[]={"VAPOR","OCEAN","SUNSET"};
         sub=i==0?theme[themeLevel]:i==1?(fontMode?"STANDARD":"COMPACT"):
-            i==2?"LAST TX MAC":"4-CORNER TOUCH SETUP";
+            i==2?"LAST TX MAC":"5-POINT TOUCH SETUP";
       }
     }else if(screen==Screen::Home){
       const Scenario* current=selected<kScenarioCount?&kScenarios[selected]:nullptr;
@@ -2055,9 +2157,9 @@ void portraitPage(const char* active,uint32_t remaining,bool suite){
     }else if(screen==Screen::Recovery){
       static const char* labels[]={"RESET REASON","RF ON BOOT","CAL PORTRAIT TOUCH","FIRMWARE"};
       head=labels[i];
-      if(i==0){snprintf(value,sizeof(value),"%u",resetReasonCode);sub=value;}
+      if(i==0){snprintf(value,sizeof(value),"%s (%u)",resetReasonName(resetReasonCode),resetReasonCode);sub=value;}
       if(i==1)sub="TRANSMISSION DISABLED";
-      if(i==2)sub="TAP TO RE-RUN 4 CORNERS";
+      if(i==2)sub="TAP TO RE-RUN 5 POINTS";
       if(i==3)sub="USE LAB USB FLASHER";
     }else if(screen==Screen::OtaInfo){
       static const char* labels[]={"OTA STATUS","PARTITION","SAFE UPDATE SLOT","INSTALL METHOD"};
@@ -2078,15 +2180,19 @@ void portraitPage(const char* active,uint32_t remaining,bool suite){
   if(screen==Screen::Home&&active&&*active){
     char left[24];snprintf(left,sizeof(left),"%lus LEFT",(unsigned long)((remaining+999)/1000));
     label(10,267,left,kGreen);
-  }else label(10,267,"ROTATE: TOP-RIGHT",kMuted);
+  }else if(screen!=Screen::MainMenu)label(10,267,"ROTATE: TOP-RIGHT",kMuted);
   button(3,287,74,30,screen==Screen::Home?"TESTS":"BACK");
   // Permit menu navigation during bounded TX without hiding STOP.
   // Every portrait page keeps its emergency center STOP button.
   const bool radioBusy=(active&&*active)||suite||playlistRunning;
-  if(radioBusy||screen!=Screen::MainMenu||menuPage)
-    button(83,287,74,30,radioBusy?"STOP":screen==Screen::Home?"RUN":"PREV");
-  if(screen!=Screen::MainMenu||menuPage<2)
-    button(163,287,74,30,screen==Screen::Home?"SUITE":"NEXT");
+  // Middle/right reuse each page's landscape footer action, so they must
+  // carry the landscape label too (Details' right button is RUN, not NEXT).
+  const char* mid="< PREV";const char* right="NEXT >";bool rightOff=false;
+  portraitFooterLabels(active,suite,mid,right,rightOff);
+  if(radioBusy||(mid&&*mid))
+    button(83,287,74,30,radioBusy?"STOP":mid);
+  if(right&&*right)
+    button(163,287,74,30,right,false,rightOff);
   if(screen==Screen::MainMenu){char pg[18];snprintf(pg,sizeof(pg),"PAGE %u/3",(unsigned)menuPage+1);label(12,267,pg,kMuted);}
 }
 // TFT_eSPI getTouch() rejects a calibrated coordinate that falls outside
@@ -2144,6 +2250,8 @@ Cyd32UiAction portraitTap(int x,int y,bool active,bool suite){
     if(y>=287){
       if(x<80){openedFromMainMenu=false;quickFromCategories=false;screen=Screen::Categories;redraw=true;return Cyd32UiAction::None;}
       if(x<160)return active||suite||playlistRunning?Cyd32UiAction::Stop:Cyd32UiAction::Run;
+      if(playlistRunning)return playlistPaused?Cyd32UiAction::PlaylistResume:Cyd32UiAction::PlaylistPause;
+      if(active||suite)return Cyd32UiAction::None; // never restart a suite mid-test
       return Cyd32UiAction::Suite;
     }
     if(y>=80&&y<204){petUntil=millis()+1600;redraw=true;}
@@ -2220,7 +2328,11 @@ Cyd32UiAction portraitTap(int x,int y,bool active,bool suite){
       redraw=true;return Cyd32UiAction::None;
     }
     if(screen==Screen::Duration)return touchDuration(px,218);
-    if(screen==Screen::Details)return touchDetails(px,218,active);
+    if(screen==Screen::Details){
+      // RUN (right) is inert while anything is transmitting or queued.
+      if(x>=160&&(active||suite||playlistRunning))return Cyd32UiAction::None;
+      return touchDetails(px,218,active);
+    }
     if(screen==Screen::Diagnostics)return touchDiagnostics(px,218);
     if(screen==Screen::Activity)return touchActivity(px,218);
     if(screen==Screen::Evidence)return touchEvidence(px,218);
@@ -2471,8 +2583,14 @@ Cyd32UiAction cyd32UiTick(const char* active,uint32_t remaining,bool suite){
   if(clockNow>1704067200){
     const uint32_t minute=(uint32_t)(clockNow/60);
     if(lastClockMinute!=minute){lastClockMinute=minute;redraw=true;}
-  }
+  }else
 #endif
+  {
+    // Uptime minute: refresh only the buffered HOME frame (other pages
+    // pick it up on their next redraw, avoiding a full-panel flash).
+    const uint32_t minute=millis()/60000UL;
+    if(lastClockMinute!=minute){lastClockMinute=minute;if(screen==Screen::Home)redraw=true;}
+  }
   const int nextBatteryVoltageStep=batteryDisplayTick();
   if(priorBattery!=batteryPercent ||
      prevBatteryVoltageStep!=nextBatteryVoltageStep ||
@@ -2549,7 +2667,11 @@ Cyd32UiAction cyd32UiTick(const char* active,uint32_t remaining,bool suite){
     }
   }
   if(calibrated&&screen==Screen::Diagnostics&&now-lastDiagAt>=1000u){
-    Cyd32FramePush::invalidate();diagValues();lastDiagAt=now;
+    // Each orientation refreshes its own layout; the landscape value block
+    // used to be painted over the portrait HEALTH rows every second.
+    Cyd32FramePush::invalidate();
+    if(portraitMode)portraitDiagValues();else diagValues();
+    lastDiagAt=now;
   }
   // A timed, random bubble is assembled WITH the complete buffered frame.
   // Never paint it directly to the ST7798 over a running FramePush frame.

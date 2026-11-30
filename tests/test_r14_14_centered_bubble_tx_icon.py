@@ -51,7 +51,7 @@ class R1414SpeechAndIcon(unittest.TestCase):
   self.assertNotIn('fit(16,failed?25:35',bubble)
   self.assertNotIn('int w=(int)(306.f*scale)',bubble)
   self.assertNotIn('scenarioDeviceName',bubble)
-  self.assertIn('fit(66,200,chosen?friendly:"NONE"',ui)
+  self.assertIn('fit(66,200,shown,164,kWhite,1)',ui)
   self.assertIn('void drawTxBeacon(int cx,int cy,bool transmitting)',ui)
   self.assertIn('drawTxBeacon(298,7,onAirIndicator)',ui)
   self.assertIn('drawTxBeacon(221,13,active&&*active)',ui)
