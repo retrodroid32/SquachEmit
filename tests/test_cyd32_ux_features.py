@@ -90,7 +90,7 @@ int main(){
     assert(!strcmp(n,"Wyze camera D03F27")); }
   // ---- 8. version on the Firmware screen ----
   show(Screen::OtaInfo);
-  { std::string t=drawn();assert(has(t,"v1.2.0  BUILD local")); }
+  { std::string t=drawn();assert(has(t,"v1.3.0-dev  BUILD local")); }
   printf("DETAILS_OK\n");
 
   // ---- 6. RETRY re-runs the failed case even after the selection moved ----
@@ -125,19 +125,20 @@ int main(){
   screen=Screen::Home;redraw=true;
   assert(tap(200,300)==Cyd32UiAction::None);assert(screen==Screen::SuiteConfirm);
   assert(tap(200,300)==Cyd32UiAction::Suite);assert(cyd32UiSuiteCategory()==-1);
-  category=DeviceCategory::Cameras;page=0;show(Screen::Library);
+  // Short family: the full label (long ones share the line with JUMP A-Z).
+  category=DeviceCategory::Alpr;page=0;show(Screen::Library);
   { std::string t=drawn();assert(has(t,"RUN ALL IN THIS CATEGORY >")); }
   assert(tap(100,272)==Cyd32UiAction::None);assert(screen==Screen::SuiteConfirm);
   assert(tap(40,300)==Cyd32UiAction::None);assert(screen==Screen::Library);
   assert(tap(100,272)==Cyd32UiAction::None);
   assert(tap(200,300)==Cyd32UiAction::Suite);
-  assert(cyd32UiSuiteCategory()==(int)DeviceCategory::Cameras);
+  assert(cyd32UiSuiteCategory()==(int)DeviceCategory::Alpr);
   cyd32UiSetRadioStarting("WIFI-AXON");cyd32UiSetRadioError("SOFTAP_START");
   selected=idx("BLE-DRONE");screen=Screen::Home;redraw=true;
   assert(tap(100,275)==Cyd32UiAction::Run);assert(selected==idx("WIFI-AXON"));
   cyd32UiSetRadioError(nullptr);
   show(Screen::OtaInfo);
-  { std::string t=drawn();assert(has(t,"v1.2.0  local")); }
+  { std::string t=drawn();assert(has(t,"v1.3.0-dev  local")); }
   printf("PORTRAIT_OK\n");
   return 0;
 }

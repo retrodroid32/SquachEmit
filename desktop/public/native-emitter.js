@@ -35,7 +35,7 @@
     const a=String(line||'').trim().split(/ +/);
     if(a.length!==17||a[0]!=='UI'||a[1]!=='STATE'||a[2]!=='1')
       return null;
-    const screens=['HOME','CATEGORIES','LIBRARY','DURATION','DETAILS','DIAGNOSTICS','FAVORITES','HISTORY','SETTINGS','HELP','IDENTITY','RECOVERY','ACTIVITY','EVIDENCE','QUICKFILTER','PORTRAIT','CALIBRATION','COLORS','MENU','OUTFITS','OTA','BACKGROUNDS'];
+    const screens=['HOME','CATEGORIES','LIBRARY','DURATION','DETAILS','DIAGNOSTICS','FAVORITES','HISTORY','SETTINGS','HELP','IDENTITY','RECOVERY','ACTIVITY','EVIDENCE','QUICKFILTER','PORTRAIT','CALIBRATION','COLORS','MENU','OUTFITS','OTA','BACKGROUNDS','RESUME','LETTERS','TOUCHSETUP','TOUCHTEST','TOUR'];
     if(!screens.includes(a[3]))return null;
     const num=(i,max)=>/^\d+$/.test(a[i])&&Number.isSafeInteger(Number(a[i]))
       &&Number(a[i])<=max?Number(a[i]):null;
@@ -410,9 +410,15 @@
     }
     if(screen==='LIBRARY'){
       const list=catalog.groups[state.category]||[];
-      p.text(8,23,CATEGORIES[state.category]+'  '+list.length+' CASES',C.vaporPink,2,301);
+      // Prefer the rows the device streamed (its A-Z order); fall back to
+      // the local copy only until the first UI LIBROWS block arrives.
+      const lib=state.library&&state.library.category===state.category&&
+        state.library.page===state.page?state.library:null;
+      p.text(8,23,CATEGORIES[state.category]+'  '+list.length+' CASES',C.vaporPink,2,206);
+      button(p,222,22,90,20,'RUN ALL');
       for(let row=0;row<4;row++){
-        const i=state.page*4+row,item=list[i];
+        const i=state.page*4+row,
+          item=lib?(lib.rows[row]?catalog.byId.get(lib.rows[row]):null):list[i];
         if(!item){menuRow(p,48+row*36,'','');continue;}
         const hint=item.id.startsWith('OUI-')?'NO REMOTE ID | '+item.id:
           item.id+'  |  '+item.expected;
@@ -420,6 +426,7 @@
           hint,item.id===state.selected);
       }
       p.text(12,198,'PAGE '+(state.page+1)+'/'+Math.max(1,Math.ceil(list.length/4)),C.muted);
+      if(list.length>8)button(p,110,194,100,17,'JUMP A-Z');
       if(state.active!=='IDLE')p.text(233,198,'ON AIR',C.pink);
       footer(p,'BACK','< PREV',state.active!=='IDLE'?'STOP':'NEXT >');
       return true;
@@ -498,15 +505,16 @@
       footer(p,'BACK','DETAILS','HOME');return true;
     }
     if(screen==='SETTINGS'){
-      const br=['DIM','NORMAL','BRIGHT'],an=['SLOW','NORMAL','FAST'],tm=['OFF','30 SECONDS','60 SECONDS'];
-      const d=state.device||{brightness:2,animation:1,timeout:0,inverted:false,theme:0,font:1,settingsMore:false};
+      const br=['20%','40%','60%','80%','100%'],an=['SLOW','NORMAL','FAST'],
+        tm=['OFF','30 SECONDS','1 MINUTE','5 MINUTES'];
+      const d=state.device||{brightness:4,animation:1,timeout:0,inverted:false,theme:0,font:1,settingsMore:false};
       if(d.settingsMore){
         const themes=['VAPOR','OCEAN','SUNSET'];
         p.text(10,24,'SETTINGS / DISPLAY',C.vaporPink,2);
         menuRow(p,46,'THEME: '+themes[d.theme],'TAP TO CYCLE COLORS');
         menuRow(p,85,d.font?'TEXT SIZE: STANDARD':'TEXT SIZE: COMPACT','TAP TO CHANGE LIST TYPE');
         menuRow(p,124,'SYNTHETIC IDENTITY','SEE LAST ACTUALLY TRANSMITTED MAC');
-        menuRow(p,163,'PORTRAIT MODE / LAB','EXPERIMENTAL - RETURN TO LANDSCAPE');
+        menuRow(p,163,'SCREEN & TOUCH','CALIBRATE, TOUCH TEST, DIM DURING TESTS');
         footer(p,'BACK','< PREV','HELP');return true;
       }
       p.text(10,24,'HANDHELD SETTINGS',C.vaporPink,2);
@@ -514,7 +522,21 @@
       menuRow(p,85,'ANIMATION: '+an[d.animation],'TAP TO CYCLE FRAME RATE');
       menuRow(p,124,'IDLE DIM: '+tm[d.timeout],'WAKE TOUCH NEVER STARTS A TEST');
       menuRow(p,163,'PANEL INVERT: '+(d.inverted?'ON':'OFF'),'BOARD-SPECIFIC DISPLAY POLARITY');
-      footer(p,'BACK','MORE >','HELP');return true;
+      footer(p,'BACK','MORE >','BATTERY');return true;
+    }
+    // v1.3 screens: the device draws the detail; the mirror shows where you are.
+    const simple={RESUME:['UNFINISHED RUN',['A suite did not finish (power loss or reset).',
+        'RESUME re-sends the case that was cut off.','Nothing transmits until you tap RESUME.'],
+        ['DISCARD','LATER','RESUME']],
+      LETTERS:['JUMP TO A LETTER',['Tap a letter on the device to jump','to that part of the library.'],['BACK','','']],
+      TOUCHSETUP:['SCREEN & TOUCH',['Dim during tests, landscape and portrait','calibration, and a 5-target touch test.'],['BACK','','']],
+      TOUCHTEST:['TOUCH TEST',['Tap the five crosses on the device.','It reports how far off each tap lands.'],['BACK','RESTART','CALIBRATE']],
+      TOUR:['WELCOME',['A three-page introduction for new users.','Replay it any time from HELP.'],['SKIP','','NEXT >']]};
+    if(simple[screen]){
+      const [title,lines,foot]=simple[screen];
+      p.text(12,26,title,C.vaporPink,2);
+      lines.forEach((line,i)=>p.text(12,70+i*24,line,i===lines.length-1?C.yellow:C.white));
+      footer(p,foot[0],foot[1],foot[2]);return true;
     }
     if(screen==='IDENTITY'){
       const chosen=catalog.byId.get(state.selected),id=state.identity;
@@ -535,6 +557,7 @@
       const pg=state.helpPage||0;
       pages[pg].forEach((line,i)=>p.text(12,61+i*31,line,i===0?C.cyan:i===3?C.green:C.white));
       p.text(12,192,'PAGE '+(pg+1)+'/3',C.muted);
+      button(p,176,186,136,20,'SHOW THE TOUR');
       footer(p,'BACK','NEXT','RECOVERY');return true;
     }
     if(screen==='RECOVERY'){

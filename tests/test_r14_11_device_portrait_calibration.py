@@ -1,6 +1,7 @@
 """R14.11 on-device portrait touchscreen recovery.
 
-Explicitly tests landscape SETTINGS > MORE > CAL PORTRAIT TOUCH when
+Explicitly tests landscape SETTINGS > MORE > SCREEN & TOUCH >
+CALIBRATE PORTRAIT TOUCH when
 portrait NVS appears already saved (but may be wrong), visible Recovery
 button and a raw-pressure 5s portrait hold independent of touch mapping.
 Hardware touch accuracy still requires physical board testing.
@@ -76,13 +77,15 @@ int main(int argc,char** argv){
    touch(135,108);tick(); // SETTINGS, second row on page 2
    cyd32UiStreamState(nullptr,0,false,true); // SETTINGS
    touch(163,224);tick(); // MORE page
+   touch(145,181);tick(); // SCREEN & TOUCH, fourth row
+   cyd32UiStreamState(nullptr,0,false,true); // TOUCHSETUP
    MockDisplay::autoWizard=true;
    MockDisplay::wizardEpoch=mock_time_ms+350;
-   touch(145,181);tick(); // CAL PORTRAIT TOUCH, fourth row
+   touch(145,140);tick(); // CALIBRATE PORTRAIT TOUCH, third row
    MockDisplay::autoWizard=false;
    assert(MockDisplay::screen->width()==240);
    assert(mock_portrait_fit_saved);
-   cyd32UiStreamState(nullptr,0,false,true); // HOME
+   cyd32UiStreamState(nullptr,0,false,true); // TOUCHTEST: check the new fit
  }
  return 0;
 }
@@ -113,10 +116,11 @@ class PortraitRecoveryTests(unittest.TestCase):
             self.assertIn("CYD32,TOUCH,TARGET,5/5",r.stderr)
             self.assertIn("CYD32,TOUCH,CHECK_DOT",r.stderr)
             self.assertIn("CYD32,TOUCH,5_POINT_VERIFIED_SAVED",r.stderr)
-            self.assertIn("UI STATE 1 HOME",r.stderr)
+            self.assertIn("UI STATE 1 TOUCHTEST" if scenario=="settings" else "UI STATE 1 HOME",r.stderr)
   def test_source_does_not_trust_old_calibration_during_forced_setup(self):
     ui=(ROOT/"src/cyd32_ui.cpp").read_text()
-    self.assertIn('menuRow(163,"CAL PORTRAIT TOUCH"',ui)
+    self.assertIn('menuRow(163,"SCREEN & TOUCH"',ui)
+    self.assertIn('menuRow(124,"CALIBRATE PORTRAIT TOUCH"',ui)
     self.assertIn('void calibratePortraitFromDevice()',ui)
     self.assertIn('forcePortraitCalibration=true;',ui)
     self.assertIn('portraitFitLoaded=loadPortraitFit()',ui)

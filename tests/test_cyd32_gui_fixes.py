@@ -77,7 +77,11 @@ int main(){
   // The distinguishing OUI must be visible (vendor-first name, or the ID).
   { std::string t=drawn();assert(has(t,"D03F27")); }
   // ---- minor: truncation is marked ----
-  category=DeviceCategory::Axon;page=0;show(Screen::Library);
+  // Libraries are A-Z by name: find the page holding the long Axon name.
+  category=DeviceCategory::Axon;page=0;
+  for(size_t r=0;r<totalMatches();++r){char n[64];scenarioDeviceName(*atRank(r),n,sizeof n);
+    if(strstr(n,"advertisement")){page=r/4;break;}}
+  show(Screen::Library);
   { std::string t=drawn();assert(has(t,"adver..")); }
   // ---- minor: BLE channels, history colour, reset reason, uptime ----
   selected=7;show(Screen::Details);

@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="./style.css" />
   <script type="module" src="https://unpkg.com/esp-web-tools@10.4.0/dist/web/install-button.js?module"></script>
 <script defer src="./version-check.js"></script>
+<script defer src="./port-memory.js"></script>
 <script defer src="./app.js"></script>
 </head>
 <body>
@@ -35,6 +36,7 @@
         <div class="build-hint">Build names summarize the changes. Select one for the complete feature list, date and SHA.</div>
         <div id="buildDetails" class="detail-box">No build selected.</div>
         <div id="runningBuild" class="detail-box running-build" role="status" hidden></div>
+        <button type="button" id="updateBoard" class="primary-install update-board" hidden>UPDATE THIS BOARD</button>
         <label class="confirm-line" for="confirm"><input type="checkbox" id="confirm" disabled /><span>I verified the <b>exact board model</b> and accept that flashing replaces its firmware. Public and LAB firmware have not completed physical hardware verification.</span></label>
         <div id="installArea" class="install-area" hidden>
           <esp-web-install-button id="installButton" manifest="./manifest-unavailable.json">
@@ -70,7 +72,7 @@
           </div>
           <div id="baudHint" class="build-hint">Select the baud rate before connecting. Disconnect to change it.</div>
         </div>
-        <div class="console-controls"><button type="button" id="connect" class="subtle-button">CONNECT SERIAL</button><button type="button" id="disconnect" class="subtle-button" disabled>DISCONNECT</button><button type="button" id="clear" class="subtle-button">CLEAR LOG</button></div>
+        <div class="console-controls"><button type="button" id="connect" class="subtle-button">CONNECT SERIAL</button><button type="button" id="choosePort" class="subtle-button" hidden title="Pick a different USB port">OTHER PORT…</button><button type="button" id="disconnect" class="subtle-button" disabled>DISCONNECT</button><button type="button" id="clear" class="subtle-button">CLEAR LOG</button></div>
         <pre id="serialLog" tabindex="0" aria-label="Serial output" aria-live="off">SquachEmit serial console // default 115200 baud\nChoose the device baud rate, connect, then send HELP or LIST.\n</pre>
         <div class="command-grid">
           <button type="button" data-cmd="HELP" disabled>HELP</button>

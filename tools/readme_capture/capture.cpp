@@ -1,6 +1,7 @@
 #include "Arduino.h"
 #include "TFT_eSPI.h"
 #include "cyd32_ui.h"
+#include "scenario_library.h"
 #include "scenarios.h"
 #include <string>
 #include <fstream>
@@ -81,15 +82,16 @@ int main(int argc,char** argv){
  hold("categories",4);
  tap(150,225);
  hold("categories",4);
- // Select the alphabetically first test inside DRONES.
+ // Select the first test inside DRONES (libraries are A-Z by on-screen name).
  tap(45,60);
- if(!cyd32UiSelection() || std::string(cyd32UiSelection()->id)!="BLE-DRONE"){
-   fprintf(stderr,"Demo did not select first Drones case\\n");
+ if(!cyd32UiSelection() || deviceCategory(*cyd32UiSelection())!=DeviceCategory::Drones){
+   fprintf(stderr,"Demo did not select a Drones case\\n");
    return 3;
  }
+ const std::string demoId=cyd32UiSelection()->id;
  hold("home",8);
  for(int sec=13;sec>=2;sec--){
-   for(int i=0;i<3;i++){tick("BLE-DRONE",sec*1000,false,175);frameToPpm("emitting");}
+   for(int i=0;i<3;i++){tick(demoId.c_str(),sec*1000,false,175);frameToPpm("emitting");}
  }
  hold("home",9);
  // Create an intentional ordered sequence for the hero: homepage, menus, selected profile,

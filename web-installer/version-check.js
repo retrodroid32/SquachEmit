@@ -37,5 +37,20 @@
     parts.push('Disconnect the serial console before installing.');
     return parts.join('\n');
   }
-  return {BOARD_IDS, parseVersion, describe};
+  // Which published build should replace what the connected board runs?
+  // Returns null when the board can't be identified, no build exists for
+  // it, or it already runs that exact build.
+  function updatePlan(running, builds) {
+    if (!running || typeof running !== 'object') return null;
+    const board = BOARD_IDS[running.board];
+    if (!board) return null;
+    const build = (builds || []).filter(b => b && b.board === board)
+      .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0];
+    if (!build || !build.id) return null;
+    if (running.sha !== 'local' && build.sha &&
+        build.sha.toLowerCase().startsWith(running.sha.toLowerCase())) return null;
+    return {board, buildId: build.id, title: build.title || build.id,
+            version: build.version_label || build.short_sha || ''};
+  }
+  return {BOARD_IDS, parseVersion, describe, updatePlan};
 });

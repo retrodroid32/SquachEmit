@@ -18,7 +18,7 @@
     'recvLog','copyReceiver','autoLogState','autoDetectionFeed','pollNow',
     'trialSelect','trialDetails','emissionStatus','listenWindow',
     'observed','latencyMs','evidenceNotes','saveObservation','observationNotice',
-    'trialRows','importCsv','csvFile','exportCsv','clearTrials',
+    'trialRows','importCsv','csvFile','exportCsv','exportHtml','clearTrials','emitChoose','recvChoose',
     'batchScope','batchDuration','batchGap','batchStart','batchPause','batchRestore','batchStop',
     'batchProgress','batchCount','batchCurrent','pauseLiveLogs','exportRawLogs'];
   var ui={};
@@ -286,6 +286,7 @@
     ui.saveObservation.disabled=!(selectedTrial>=0 && trials[selectedTrial]);
     ui.clearTrials.disabled=batch.active;
     ui.importCsv.disabled=batch.active;
+    ui.exportHtml.disabled=!trials.length;
     desktopEvent('state',{
       emitterConnected:connected,
       receiverConnected:receiver,
@@ -1119,7 +1120,29 @@
       }
     }
   }
-  async function connect(role){
+  // ---- Remembered ports: Connect reopens the last board without the
+  // chooser when exactly one permitted, free port matches (core.choosePort).
+  function portKey(role){return 'squachemit.workbench.port.'+role;}
+  function savedPort(role){
+    try{var v=JSON.parse(localStorage.getItem(portKey(role))||'null');
+      return v&&Number.isInteger(v.usbVendorId)&&Number.isInteger(v.usbProductId)?v:null;}catch(_){return null;}
+  }
+  async function rememberedPort(role){
+    if(!navigator.serial||!navigator.serial.getPorts)return null;
+    var other=devices[role==='emitter'?'receiver':'emitter'].port;
+    try{return core.choosePort(await navigator.serial.getPorts(),savedPort(role),other?[other]:[]);}
+    catch(_){return null;}
+  }
+  async function refreshPortHints(){
+    for(var role of ['emitter','receiver']){
+      var known=!devices[role].port&&!!(await rememberedPort(role));
+      var connectButton=role==='emitter'?ui.emitConnect:ui.recvConnect;
+      var chooseButton=role==='emitter'?ui.emitChoose:ui.recvChoose;
+      connectButton.textContent=known?'Reconnect':'Connect';
+      chooseButton.hidden=!known;
+    }
+  }
+  async function connect(role,forceChooser){
     if(opening[role]||devices[role].port)return;
     if(!window.isSecureContext || !navigator.serial){
       notice('Web Serial requires HTTPS/localhost and desktop Chrome or Edge.',true);return;
@@ -1127,11 +1150,13 @@
     opening[role]=true;updateButtons();
     var port=null;
     try{
-      port=await navigator.serial.requestPort();
+      port=forceChooser?null:await rememberedPort(role);
+      if(!port)port=await navigator.serial.requestPort();
       var baud=role==='emitter'?devices.emitter.baud:Number(ui.receiverBaud.value);
       if(!Number.isSafeInteger(baud)||baud<300||baud>4000000)
         throw new Error('Unsupported baud rate.');
       await port.open({baudRate:baud});
+      try{var info=core.portInfo(port);if(info)localStorage.setItem(portKey(role),JSON.stringify(info));}catch(_){}
       var d=devices[role];d.port=port;d.baud=baud;d.buffer='';
       if(role==='emitter'){
          epoch++;transmitting=false;cancelRunAck();
@@ -1149,6 +1174,7 @@
       notice(role+' connection failed: '+e.message,true);
       updateButtons();
     }
+    void refreshPortHints();
   }
   async function disconnect(role){
     var d=devices[role],p=d.port;
@@ -1169,6 +1195,7 @@
     try{await p.close();}catch(_){}
     d.reader=null;d.reading=null;
     append(role,'\n[disconnected]\n');updateButtons();
+    void refreshPortHints();
   }
   function sendEmitter(command){
     // Serialize STOP behind a pending RUN to avoid colliding writable locks.
@@ -1556,8 +1583,11 @@
   });
   ui.authorization.addEventListener('change',updateButtons);
   ui.duration.addEventListener('input',updateButtons);
-  ui.emitConnect.addEventListener('click',function(){void connect('emitter');});
-  ui.recvConnect.addEventListener('click',function(){void connect('receiver');});
+  ui.emitConnect.addEventListener('click',function(){void connect('emitter',false);});
+  ui.recvConnect.addEventListener('click',function(){void connect('receiver',false);});
+  ui.emitChoose.addEventListener('click',function(){void connect('emitter',true);});
+  ui.recvChoose.addEventListener('click',function(){void connect('receiver',true);});
+  void refreshPortHints();
   ui.emitDisconnect.addEventListener('click',function(){void disconnect('emitter');});
   ui.recvDisconnect.addEventListener('click',function(){void disconnect('receiver');});
   ui.runCase.addEventListener('click',function(){void run(false);});
@@ -1633,6 +1663,17 @@
     download('squachemit-trials-'+new Date().toISOString().slice(0,10)+'.csv',
       core.exportCsv(trials));
     notice('Exported '+trials.length+' trials. Run tools/score_trials.py on the CSV to reproduce statistics.',false);
+  });
+  ui.exportHtml.addEventListener('click',function(){
+    var stamp=new Date().toISOString();
+    download('squachemit-report-'+stamp.slice(0,10)+'.html',
+      core.htmlReport(trials,catalog,{generated:stamp.replace('T',' ').slice(0,19)+' UTC',
+        receiverBoard:ui.receiverBoard.value,
+        receiverLibrary:ui.receiverLibrary.options&&ui.receiverLibrary.selectedIndex>=0?
+          ui.receiverLibrary.options[ui.receiverLibrary.selectedIndex].text:ui.receiverLibrary.value,
+        receiverSha:ui.receiverSha.value.trim(),emitterSha:ui.emitterSha.value.trim(),
+        runId:ui.runId.value.trim()}),'text/html;charset=utf-8');
+    notice('Exported an HTML report of '+trials.length+' trials. Open it in a browser to read, print or share.',false);
   });
   ui.importCsv.addEventListener('click',function(){ui.csvFile.click();});
   ui.csvFile.addEventListener('change',async function(){

@@ -564,6 +564,17 @@
         renderEmitter();
       }return;
     }
+    // Library rows in the device's own order (A-Z by on-screen name).
+    if(/^UI LIBROWS (?:BEGIN|ROW|END)/.test(line)){
+      if(!s.active||!s.ready||!local.model)return;
+      const b=/^UI LIBROWS BEGIN (\d{1,2}) (\d{1,3}) (\d{1,4})$/.exec(line);
+      const row=/^UI LIBROWS ROW ([0-3]) ([A-Z0-9_-]{2,100})$/.exec(line);
+      if(b){local.libraryPending={category:Number(b[1]),page:Number(b[2]),count:Number(b[3]),rows:[]};return;}
+      if(row&&local.libraryPending){local.libraryPending.rows[Number(row[1])]=row[2];return;}
+      if(line==='UI LIBROWS END'&&local.libraryPending){
+        local.model.library=local.libraryPending;local.libraryPending=null;renderEmitter();
+      }return;
+    }
     if(/^UI FILTER (?:BEGIN|ROW|END)/.test(line)){
       if(!s.active||!s.ready||!local.model)return;
       const b=/^UI FILTER BEGIN (\d{1,2}) (\d{1,3}) (\d{1,3})$/.exec(line);
@@ -574,7 +585,7 @@
         local.model.filter=local.filterPending;local.filterPending=null;renderEmitter();
       }return;
     }
-    const device=/^UI DEVICE 1 ([0-2]) ([0-2]) ([0-2]) ([01]) ([01]) (\d{1,3}) ([0-2]) ([0-2]) ([01]) ([01])$/.exec(line);
+    const device=/^UI DEVICE 1 ([0-4]) ([0-2]) ([0-3]) ([01]) ([01]) (\d{1,3}) ([0-2]) ([0-2]) ([01]) ([01])$/.exec(line);
     if(device){
       if(local.model&&s.active&&s.ready){
         local.model.device={brightness:Number(device[1]),animation:Number(device[2]),
@@ -641,6 +652,7 @@
       if(local.model.selected===state.selected&&local.model.favorite!==undefined)state.favorite=local.model.favorite;
       if(local.model.device)state.device=local.model.device;
       if(local.model.filter)state.filter=local.model.filter;
+      if(local.model.library)state.library=local.model.library;
       if(local.model.txact)state.txact=local.model.txact;
       if(local.model.rxreport)state.rxreport=local.model.rxreport;
       if(local.model.helpPage!==undefined)state.helpPage=local.model.helpPage;

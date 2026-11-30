@@ -18,6 +18,8 @@
 #include "scenario_display.h"
 #include "sqe_serial_util.h"
 #include "scenario_library.h"
+#include "sqe_suite_resume.h"
+#include <Preferences.h>
 #if defined(SQE_WAVESHARE_C5)
 #include "c5_ui.h"
 #elif defined(SQE_CYD32)
@@ -61,6 +63,43 @@ static size_t g_suiteNext = 0;
 static int g_suiteCategory = -1;
 static unsigned g_suiteDone = 0, g_suiteTotal = 0;
 static uint32_t g_suiteAt = 0;
+
+// ---- Resume an interrupted suite (see sqe_suite_resume.h) ----
+// g_resumeSaved: a record is in NVS (so clearing costs a flash write only
+// when there is something to clear). g_resumeOffer: a record from the
+// previous boot that the user may RESUME or DISCARD; no RF until they do.
+static bool g_resumeSaved = false, g_resumeOffered = false;
+static SqeResume::Record g_resumeOffer{};
+static const char* kResumeNs = "sqesuite";
+static void saveResume(size_t next, unsigned done) {
+  const SqeResume::Record r = SqeResume::make(g_suiteCategory, next, done, g_suiteTotal,
+                                              kScenarioCount, sqeCatalogHash());
+  Preferences nvs;
+  if (nvs.begin(kResumeNs, false)) {
+    g_resumeSaved = nvs.putBytes("rec", &r, sizeof(r)) == sizeof(r);
+    nvs.end();
+  }
+}
+static void clearResume() {
+  if (!g_resumeSaved) return;
+  Preferences nvs;
+  if (nvs.begin(kResumeNs, false)) { nvs.remove("rec"); nvs.end(); }
+  g_resumeSaved = false;
+}
+static void dropResumeOffer() {
+  if (!g_resumeOffered) return;
+  g_resumeOffered = false;
+#if defined(SQE_CYD32)
+  cyd32UiClearResumeOffer();
+#endif
+}
+// Every way a suite ends while powered goes through here, so only a power
+// loss or reset leaves a record behind for the next boot.
+static void dropSuite() {
+  if (!g_suite) return;
+  g_suite = false;
+  clearResume();
+}
 static String g_line;
 static constexpr unsigned kMaxLine = 100;
 static bool g_lineOverflow = false;
@@ -450,7 +489,7 @@ static void finish(const char* status = "ok") {
 }
 
 static void cancelAll() {
-  g_suite = false;
+  dropSuite();
 #if defined(SQE_CYD32)
   g_playlist=false;g_playlistPaused=false;g_playlistPauseRequested=false;
 #endif
@@ -466,6 +505,8 @@ static bool suiteIncludes(size_t i) {
 // One entry point for serial SUITE, the CYD confirm screen and the C5 button.
 static void startSuite(int category) {
   cancelAll();
+  dropResumeOffer();
+  clearResume();
   if (category >= (int)kDeviceCategoryCount) category = -1;
   g_suiteCategory = category;
   g_suiteTotal = 0;
@@ -477,6 +518,57 @@ static void startSuite(int category) {
   Serial.println("STATE,SUITE_START");
   Serial.printf("SUITE,%s,%u\n", category < 0 ? "ALL" :
                 deviceCategoryName(static_cast<DeviceCategory>(category)), g_suiteTotal);
+}
+
+static unsigned suiteSize(int category) {
+  unsigned n = 0;
+  for (size_t i = 0; i < kScenarioCount; ++i)
+    if (category < 0 || static_cast<int>(deviceCategory(kScenarios[i])) == category) ++n;
+  return n;
+}
+static const char* suiteName(int category) {
+  return category < 0 ? "ALL" : deviceCategoryName(static_cast<DeviceCategory>(category));
+}
+// Boot: report (never run) a suite the last power-up did not finish.
+static void loadResumeOffer() {
+  Preferences nvs;
+  SqeResume::Record r{};
+  bool found = false;
+  if (nvs.begin(kResumeNs, true)) {
+    found = nvs.getBytesLength("rec") == sizeof(r) && nvs.getBytes("rec", &r, sizeof(r)) == sizeof(r);
+    nvs.end();
+  }
+  if (!found) return;
+  g_resumeSaved = true;  // present in NVS; DISCARD or a new suite erases it
+  if (!SqeResume::usable(r, kScenarioCount, sqeCatalogHash(), kDeviceCategoryCount,
+                         suiteSize(r.category))) {
+    Serial.println("SUITE,RESUME_RECORD_STALE,DISCARDED");
+    clearResume();
+    return;
+  }
+  g_resumeOffer = r;
+  g_resumeOffered = true;
+  Serial.printf("SUITE,RESUMABLE,%s,%u,%u\n", suiteName(r.category),
+                (unsigned)r.done, (unsigned)r.total);
+  Serial.println("SUITE,RESUMABLE_HINT,RESUME continues; RESUME DISCARD forgets it; nothing transmits until then");
+#if defined(SQE_CYD32)
+  cyd32UiOfferResume(r.category, r.done, r.total);
+#endif
+}
+static void resumeSuite() {
+  if (!g_resumeOffered) { Serial.println("ERROR,no_suite_to_resume"); return; }
+  if (g_active || g_suite) { Serial.println("ERROR,RESUME_REQUIRES_IDLE"); return; }
+  const SqeResume::Record r = g_resumeOffer;
+  startSuite(r.category);  // also clears the old record and the offer
+  g_suiteNext = r.next;
+  g_suiteDone = r.done;
+  Serial.printf("STATE,SUITE_RESUMED,%u,%u\n", (unsigned)r.done, (unsigned)r.total);
+}
+static void discardResume() {
+  if (!g_resumeOffered) { Serial.println("ERROR,no_suite_to_resume"); return; }
+  dropResumeOffer();
+  clearResume();
+  Serial.println("STATE,RESUME_DISCARDED");
 }
 
 // "AXON", "drones", "cameras" ... -> category index by name prefix, or -2.
@@ -646,6 +738,8 @@ static void help() {
   Serial.println("BUILD / CATALOG       build commit / case count + ID fingerprint (Workbench)");
   Serial.println("SUITE                 run each case with 2.4s off-air gaps");
   Serial.println("SUITE <category>      same, one device family only (e.g. SUITE AXON)");
+  Serial.println("RESUME                continue a suite the board did not finish (power loss/reset)");
+  Serial.println("RESUME DISCARD        forget that unfinished suite");
   Serial.println("STOP                  stop current case/suite immediately");
   Serial.println("STATUS                show current case and time remaining");
   Serial.println("HEALTH                show real heap, largest allocation, uptime, radio and serial status");
@@ -793,6 +887,8 @@ static void command(String cmd) {
     return;
   }
   if (cmd.equalsIgnoreCase("SUITE")) { startSuite(-1); return; }
+  if (cmd.equalsIgnoreCase("RESUME")) { resumeSuite(); return; }
+  if (cmd.equalsIgnoreCase("RESUME DISCARD")) { discardResume(); return; }
   if (cmd.startsWith("SUITE ") || cmd.startsWith("suite ")) {
     String which = cmd.substring(6); which.trim();
     const int category = suiteCategoryFromText(which);
@@ -828,7 +924,7 @@ static void command(String cmd) {
       }
       duration = (uint32_t)sec * 1000UL;
     }
-    g_suite = false;
+    dropSuite();
 #if defined(SQE_CYD32)
     g_playlist=false;g_playlistPaused=false;g_playlistPauseRequested=false;
 #endif
@@ -849,6 +945,7 @@ void setup() {
   printBuild();
   printCatalog();
   c5UiBegin();
+  loadResumeOffer();
 #elif defined(SQE_CYD32)
   Serial.printf("BOOT,SquachEmit," SQE_FIRMWARE_VERSION ",ESP32-2432S032R-ST7798,%u-CASES-TXTIME\n", (unsigned)kScenarioCount);
   printVersion();
@@ -856,11 +953,13 @@ void setup() {
   printCatalog();
   cyd32UiBegin();
   cyd32UiSetResetReason((unsigned)esp_reset_reason());
+  loadResumeOffer();
 #else
   Serial.printf("BOOT,SquachEmit," SQE_FIRMWARE_VERSION ",ESP32-S3,%u-CASES\n", (unsigned)kScenarioCount);
   printVersion();
   printBuild();
   printCatalog();
+  loadResumeOffer();
 #endif
   help();
 }
@@ -887,7 +986,7 @@ void loop() {
     g_lastRotation = now;
     if (!advertiseRemote(g_remotePart, g_active)) {
       finish("remote_rotation_failed");
-      g_suite = false;
+      dropSuite();
     }
   }
   if (g_active && now - g_started >= g_duration) {
@@ -901,11 +1000,14 @@ void loop() {
     while (g_suiteNext < kScenarioCount && !suiteIncludes(g_suiteNext)) ++g_suiteNext;
     if (g_suiteNext >= kScenarioCount) {
       Serial.println("STATE,SUITE_DONE");
-      g_suite = false;
+      dropSuite();
     } else {
+      // Saved before the radio starts: if power drops during this case,
+      // RESUME re-sends it rather than skipping it.
+      saveResume(g_suiteNext, g_suiteDone);
       ++g_suiteDone;
       if (!startScenario(&kScenarios[g_suiteNext++],selectedDurationMs())) {
-        g_suite = false;
+        dropSuite();
         Serial.println("STATE,SUITE_ABORTED");
       }
     }
@@ -954,7 +1056,7 @@ void loop() {
         const bool ouiCase=isOuiOnly(chosen);
         Serial.printf("UI,RUN_TAP,%s,%s\n",chosen->id,
               ouiCase?"WIFI_OUI":chosen->kind==Kind::WifiRemoteId?"WIFI_RID":"OTHER");
-        g_suite=false;g_playlist=false;g_playlistPaused=false;g_playlistPauseRequested=false;
+        dropSuite();g_playlist=false;g_playlistPaused=false;g_playlistPauseRequested=false;
         if(chosen->kind==Kind::WifiRemoteId || ouiCase) {
           cyd32UiSetRadioStarting(chosen->id);
           // Render the accepted touch before the potentially blocking Wi-Fi
@@ -999,13 +1101,20 @@ void loop() {
       }
       startSuite(cyd32UiSuiteCategory());
       break;
+    case Cyd32UiAction::Resume:
+      if(g_active||g_suite||g_playlist){Serial.println("UI,RESUME_IGNORED_WHILE_BUSY");break;}
+      resumeSuite();
+      break;
+    case Cyd32UiAction::ResumeDiscard:
+      discardResume();
+      break;
     default: break;
   }
 #else
   switch(c5UiTick(g_active ? g_active->id : nullptr,remaining,g_suite)){
     case C5UiAction::Run: {
       const Scenario* selected=c5UiSelection();
-      if(selected){g_suite=false;startScenario(selected);}
+      if(selected){dropSuite();startScenario(selected);}
       break;
     }
     case C5UiAction::Stop: cancelAll(); break;

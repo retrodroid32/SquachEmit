@@ -145,7 +145,7 @@ int main(){
         self.assertIn("else {screen=Screen::MainMenu;settingsSubmenuFlow=false;}",src)
         self.assertIn("settingsMore=false;",src)
         self.assertIn("settingsSubmenuFlow=false;",src)
-        self.assertEqual(src.count("if(x<108)backFromSettingsSubmenu();"),3)
+        self.assertEqual(src.count("if(x<108)backFromSettingsSubmenu();"),4) # + SCREEN & TOUCH
         self.assertIn("void openSettingsSubmenu(Screen destination)",src)
         self.assertIn("openSettingsSubmenu(Screen::BatteryCalibration)",src)
         self.assertIn("openSettingsSubmenu(Screen::Identity)",src)

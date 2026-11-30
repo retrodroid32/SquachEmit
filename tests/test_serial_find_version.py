@@ -64,7 +64,7 @@ class SerialFindVersionTests(unittest.TestCase):
                                check=True, capture_output=True, text=True)
                 out = subprocess.run([str(folder / "t")], capture_output=True, text=True)
                 self.assertEqual(out.returncode, 0, out.stderr)
-                self.assertIn("v1.2.0 " + sha, out.stdout)
+                self.assertIn("v1.3.0-dev " + sha, out.stdout)
 
     def test_catalog_hash_matches_workbench(self):
         cc = shutil.which("g++") or shutil.which("clang++")

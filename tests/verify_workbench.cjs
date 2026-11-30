@@ -597,4 +597,55 @@ assert.match(workflow,/node tests\/verify_workbench\.cjs/);
   assert.throws(()=>core.batchPlan(all,'cat:14'));
   assert.ok(app.includes("opt.value='cat:'+i;"),'scope options are populated');
 }
+// ---- HTML report: misses first, escaped, self-contained ----
+{
+  const all=JSON.parse(fs.readFileSync('workbench/catalog-369.json','utf8'));
+  const cat={};all.forEach(c=>{cat[c.id]=c;});
+  const pos=all.find(c=>c.expected&&c.expected!=='NONE'),neg=all.find(c=>c.expected==='NONE');
+  const s40='a'.repeat(40);
+  const base={run_id:'r',receiver:'CYD-3.2',receiver_sha:s40,emitter_sha:s40,emission:'ok',window:'complete',latency_ms:'',notes:''};
+  const rows=[
+    {...base,id:pos.id,observed:pos.expected,latency_ms:'800'},             // TP
+    {...base,id:pos.id,observed:'NONE',notes:'SCAN-VERIFIED: receiver scanned the whole window, no hit'}, // FN
+    {...base,id:neg.id,observed:'FLOCK',notes:'<script>alert(1)</script>'}, // FP, hostile note
+    {...base,id:pos.id,emission:'pending',window:'',observed:''}            // UNTESTED
+  ];
+  const html=core.htmlReport(rows,cat,{generated:'2026-11-30 12:00:00 UTC',receiverBoard:'CYD-3.2',
+    receiverLibrary:'fork',receiverSha:s40,emitterSha:'<b>x</b>',runId:'lab-1'});
+  assert.match(html,/^<!DOCTYPE html>/);
+  assert.ok(!/<script/i.test(html),'no script in the report, notes are escaped');
+  assert.ok(html.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
+  assert.ok(html.includes('&lt;b&gt;x&lt;/b&gt;'));
+  assert.ok(!/(?:src|href)=["']https?:/i.test(html),'self-contained, no external resources');
+  assert.match(html,/Detected<b>1 of 2<\/b>/);
+  assert.match(html,/Needs attention \(2\)/);
+  const attention=html.slice(html.indexOf('Needs attention'),html.indexOf('All trials'));
+  assert.ok(attention.indexOf('Missed')<attention.indexOf('False alarm'),'misses first');
+  assert.ok(!attention.includes('Detected</b>'),'only problems in Needs attention');
+  assert.match(html,/All trials \(4\)/);
+  assert.ok(html.includes('Waiting for actual SquachEmit TRUTH END (ok)'),'why a trial is not scored');
+  assert.ok(html.includes(core.signalName(pos)));
+  const empty=core.htmlReport([],cat,{});
+  assert.match(empty,/No misses, wrong classes or false alarms/);
+  assert.ok(app.includes("core.htmlReport(trials,catalog,"),'Export HTML report uses the real ledger');
+  assert.ok(fs.readFileSync('workbench/index.html','utf8').includes('id="exportHtml"'));
+}
+// ---- Remembered ports per role ----
+{
+  const a={getInfo:()=>({usbVendorId:0x1a86,usbProductId:0x7523})};
+  const b={getInfo:()=>({usbVendorId:0x1a86,usbProductId:0x7523})};
+  const c={getInfo:()=>({usbVendorId:0x303a,usbProductId:0x1001})};
+  const saved={usbVendorId:0x1a86,usbProductId:0x7523};
+  assert.equal(core.choosePort([a,c],saved,[]),a);
+  assert.equal(core.choosePort([a,b],saved,[]),null,'identical adapters: ask');
+  assert.equal(core.choosePort([a,b],saved,[b]),a,'never the port the other device holds');
+  assert.equal(core.choosePort([a],null,[]),null);
+  assert.deepEqual(core.portInfo(c),{usbVendorId:0x303a,usbProductId:0x1001});
+  assert.equal(core.portInfo({}),null);
+  assert.ok(app.includes("port=forceChooser?null:await rememberedPort(role);"));
+  assert.ok(app.includes("var other=devices[role==='emitter'?'receiver':'emitter'].port;"));
+  const pm=require('../web-installer/port-memory.js');
+  for(const [ports,inUse] of [[[a,c],[]],[[a,b],[]],[[a,b],[b]],[[c],[]]])
+    assert.equal(core.choosePort(ports,saved,inUse),pm.choose(ports,saved,inUse),'same rule as the installer');
+}
 console.log('PASS workbench: TRUTH, exact-MAC ACTUAL (live/gone), unverified baseline safety, CSV, UI and publication guards');

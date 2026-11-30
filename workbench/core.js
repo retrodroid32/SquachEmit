@@ -565,6 +565,90 @@
         return signalName(a).localeCompare(signalName(b))||a.id.localeCompare(b.id);
       });
   }
+  // ---- Remembered serial ports (same rules as web-installer/port-memory.js) ----
+  // Web Serial only exposes USB vendor/product IDs: reuse a remembered port
+  // only when exactly one permitted, free port matches; otherwise ask.
+  function portInfo(port) {
+    var info={};
+    try{info=(port&&typeof port.getInfo==='function'&&port.getInfo())||{};}catch(_){}
+    return Number.isInteger(info.usbVendorId)&&Number.isInteger(info.usbProductId)?
+      {usbVendorId:info.usbVendorId,usbProductId:info.usbProductId}:null;
+  }
+  function choosePort(ports,saved,inUse) {
+    if(!saved||!Array.isArray(ports))return null;
+    var busy=inUse||[];
+    var matches=ports.filter(function(p){
+      if(busy.indexOf(p)>=0)return false;
+      var info=portInfo(p);
+      return !!info&&info.usbVendorId===saved.usbVendorId&&info.usbProductId===saved.usbProductId;
+    });
+    return matches.length===1?matches[0]:null;
+  }
+
+  // ---- Self-contained HTML test report (print or share) ----
+  function escapeHtml(v) {
+    return String(v==null?'':v).replace(/[&<>"']/g,function(ch){
+      return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch];});
+  }
+  var RESULT_LABEL={TP:'Detected',TN:'Correctly quiet',FP:'False alarm',FN:'Missed',
+    WRONG:'Wrong class',UNTESTED:'Not scored',EXCLUDED:'Excluded'};
+  var RESULT_ORDER={FN:0,WRONG:1,FP:2,TP:3,TN:4,UNTESTED:5,EXCLUDED:6};
+  function htmlReport(rows, catalog, meta) {
+    var m=score(rows,catalog),c=m.count,o=meta||{};
+    var pct=function(x){return x==null?'—':(x*100).toFixed(1)+'%';};
+    var expected=c.TP+c.FN+c.WRONG;
+    var list=(rows||[]).map(function(r,i){return {r:r,s:status(r,catalog),i:i};})
+      .sort(function(a,b){return RESULT_ORDER[a.s]-RESULT_ORDER[b.s]||a.i-b.i;});
+    var attention=list.filter(function(x){return x.s==='FN'||x.s==='WRONG'||x.s==='FP';});
+    function row(x){
+      var r=x.r,cs=catalog[trim(r.id)];
+      var why=x.s==='UNTESTED'||x.s==='EXCLUDED'?pendingReason(r,catalog):trim(r.notes);
+      return '<tr class="'+x.s+'"><td><b>'+escapeHtml(RESULT_LABEL[x.s])+'</b></td>'+
+        '<td>'+escapeHtml(cs?signalName(cs):'Unknown device')+'</td>'+
+        '<td><code>'+escapeHtml(r.id)+'</code></td>'+
+        '<td>'+escapeHtml(cs?cs.expected:'')+'</td>'+
+        '<td>'+escapeHtml(trim(r.observed)||'—')+'</td>'+
+        '<td>'+escapeHtml(trim(r.emission)||'—')+'</td>'+
+        '<td>'+escapeHtml(trim(r.window)||'—')+'</td>'+
+        '<td>'+escapeHtml(trim(r.latency_ms)?trim(r.latency_ms)+' ms':'—')+'</td>'+
+        '<td class="why">'+escapeHtml(why.length>220?why.slice(0,217)+'...':why)+'</td></tr>';
+    }
+    var head='<tr><th>Result</th><th>Device</th><th>Case ID</th><th>Expected</th>'+
+      '<th>SquachWatch saw</th><th>Transmitter</th><th>Window</th><th>Latency</th><th>Notes</th></tr>';
+    var facts=[['Generated',o.generated],['Receiver',o.receiverBoard],
+      ['Receiver detection library',o.receiverLibrary],['SquachWatch firmware',o.receiverSha],
+      ['SquachEmit firmware',o.emitterSha],['Run ID prefix',o.runId],['Trials',String(m.total)]];
+    var tiles=[['Detected',c.TP+' of '+expected,'recall '+pct(m.recall)],
+      ['False alarms',String(c.FP),'precision '+pct(m.precision)],
+      ['Wrong class',String(c.WRONG),'counts as a miss and a false alarm'],
+      ['Correctly quiet',String(c.TN),'specificity '+pct(m.specificity)],
+      ['Median latency',m.medianMs==null?'—':Math.round(m.medianMs)+' ms',m.latencyCount+' timed detections'],
+      ['Not scored',String(c.UNTESTED+c.EXCLUDED),'need receiver evidence or were excluded']];
+    return '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'+
+      '<meta name="viewport" content="width=device-width,initial-scale=1">'+
+      '<title>SquachEmit test report '+escapeHtml(o.generated||'')+'</title><style>'+
+      'body{font:14px/1.5 system-ui,-apple-system,Segoe UI,sans-serif;color:#13202e;margin:32px auto;max-width:1100px;padding:0 20px}'+
+      'h1{font-size:26px;margin:0 0 4px}h2{font-size:18px;margin:28px 0 8px}.sub{color:#56677a;margin:0 0 20px}'+
+      'dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px;margin:0}dt{color:#56677a}dd{margin:0;font-family:ui-monospace,monospace;overflow-wrap:anywhere}'+
+      '.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:18px 0}'+
+      '.tile{border:1px solid #cfd8e3;border-radius:8px;padding:10px 12px}.tile b{display:block;font-size:22px}.tile span{color:#56677a;font-size:12px}'+
+      'table{border-collapse:collapse;width:100%;font-size:12.5px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #e1e7ee;vertical-align:top}'+
+      'th{background:#f3f6f9;position:sticky;top:0}code{font-size:11.5px}.why{color:#56677a;max-width:300px}'+
+      'tr.FN td:first-child,tr.WRONG td:first-child{color:#b3261e}tr.FP td:first-child{color:#9a5b00}tr.TP td:first-child,tr.TN td:first-child{color:#1b7a3a}'+
+      'tr.UNTESTED td:first-child,tr.EXCLUDED td:first-child{color:#6b7785}.note{color:#56677a;font-size:12px;margin-top:24px}'+
+      '@media print{body{margin:0}th{position:static}}</style></head><body>'+
+      '<h1>SquachEmit detection test report</h1>'+
+      '<p class="sub">Synthetic test signals from SquachEmit, scored against what the SquachWatch receiver reported.</p>'+
+      '<dl>'+facts.map(function(f){return '<dt>'+escapeHtml(f[0])+'</dt><dd>'+escapeHtml(f[1]||'—')+'</dd>';}).join('')+'</dl>'+
+      '<div class="tiles">'+tiles.map(function(t){return '<div class="tile">'+escapeHtml(t[0])+'<b>'+escapeHtml(t[1])+'</b><span>'+escapeHtml(t[2])+'</span></div>';}).join('')+'</div>'+
+      (attention.length?'<h2>Needs attention ('+attention.length+')</h2><table>'+head+attention.map(row).join('')+'</table>':
+        '<h2>Needs attention</h2><p>No misses, wrong classes or false alarms among the scored trials.</p>')+
+      '<h2>All trials ('+list.length+')</h2><table>'+head+list.map(row).join('')+'</table>'+
+      '<p class="note">Scoring follows tools/score_trials.py: only trials with a normal transmitter end, a complete '+
+      'listening window, a receiver observation and both firmware SHAs count. A trial reported NONE also needs '+
+      'SCAN-VERIFIED notes. Vendor-prefix and model labels are synthetic and can be spoofed.</p>'+
+      '</body></html>';
+  }
   return {CSV_HEADER:CSV_HEADER,LABELS:LABELS,parseTruth:parseTruth,
     normalizeMac:normalizeMac,parseWatchLogCount:parseWatchLogCount,
     parseWatchLogRow:parseWatchLogRow,newWatchLogParser:newWatchLogParser,
@@ -572,5 +656,6 @@
     findUnverifiedWatchObservation:findUnverifiedWatchObservation,
     signalName:signalName,searchCases:searchCases,batchPlan:batchPlan,CATEGORIES:CATEGORIES,categoryFor:categoryFor,remainingEmitterPlan:remainingEmitterPlan,receiverRetestPlan:receiverRetestPlan,catalogHash:catalogHash,receiverCatalog:receiverCatalog,
     status:status,pendingReason:pendingReason,score:score,makeTrial:makeTrial,applyEnd:applyEnd,
-    exportCsv:exportCsv,parseCsv:parseCsv};
+    exportCsv:exportCsv,parseCsv:parseCsv,htmlReport:htmlReport,escapeHtml:escapeHtml,
+    choosePort:choosePort,portInfo:portInfo};
 });

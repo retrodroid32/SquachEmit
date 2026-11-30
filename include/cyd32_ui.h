@@ -2,7 +2,7 @@
 #include <stdint.h>
 #include <stddef.h>
 struct Scenario;
-enum class Cyd32UiAction : uint8_t { None, Run, Stop, Suite, PlaylistStart, PlaylistPause, PlaylistResume };
+enum class Cyd32UiAction : uint8_t { None, Run, Stop, Suite, PlaylistStart, PlaylistPause, PlaylistResume, Resume, ResumeDiscard };
 // TFT_eSPI + on-board XPT2046, separate NVS touch calibration namespace.
 // Does not access SquachWatch's own settings, except flashing a shared PCB
 // will replace whichever application was installed.
@@ -50,6 +50,11 @@ int cyd32UiSuiteCategory();
 // Suite position (1-based case number within the run), run size and a
 // rough time-left estimate; total 0 hides the progress display.
 void cyd32UiSetSuiteProgress(unsigned position,unsigned total,uint32_t etaSeconds);
+// A suite the previous power-up did not finish (category -1 = all cases;
+// `done` cases finished out of `total`). The CYD asks RESUME / LATER /
+// DISCARD; it never resumes on its own.
+void cyd32UiOfferResume(int category,unsigned done,unsigned total);
+void cyd32UiClearResumeOffer();
 
 void cyd32UiSetPcControl(bool enabled);
 void cyd32UiSetResetReason(unsigned reason);

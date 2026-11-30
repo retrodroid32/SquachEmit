@@ -1,4 +1,5 @@
 #pragma once
+#include <string>
 #include <cstdint>
 #include <cstdio>
 #include <cstdarg>
@@ -16,8 +17,13 @@ inline void pinMode(int,int){}
 inline void digitalWrite(int,int){}
 constexpr int OUTPUT=1,LOW=0,HIGH=1;
 constexpr int TFT_BL=27;
+// Host tests may set MockSerialOutput::capture to read what was printed.
+struct MockSerialOutput { static inline std::string text; static inline bool capture=false; };
 struct SerialMock {
-  void println(const char* s){ fprintf(stderr,"%s\n",s); }
+  void println(const char* s){
+    fprintf(stderr,"%s\n",s);
+    if(MockSerialOutput::capture){MockSerialOutput::text+=s;MockSerialOutput::text+='\n';}
+  }
   void println(){ fputc('\n',stderr); }
   size_t availableForWrite() const { return 256; }
   size_t write(const uint8_t* bytes,size_t n){
@@ -26,7 +32,11 @@ struct SerialMock {
     (void)bytes;
     return n;
   }
-  template<typename... Ts> void printf(const char* fmt, Ts... a){ fprintf(stderr,fmt,a...); }
+  template<typename... Ts> void printf(const char* fmt, Ts... a){
+    char line[1024];snprintf(line,sizeof(line),fmt,a...);
+    fputs(line,stderr);
+    if(MockSerialOutput::capture)MockSerialOutput::text+=line;
+  }
 };
 inline SerialMock Serial;
 struct EspMock {
