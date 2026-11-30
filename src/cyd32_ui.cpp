@@ -81,8 +81,17 @@ Preferences prefs;
 Screen screen=Screen::Home;
 DeviceCategory category=DeviceCategory::Axon;
 size_t selected=0,page=0,categoryPage=0,favoritesPage=0,historyPage=0;
-// Fixed 256-slot bitmap: kScenarioCount is externally linked (not constexpr).
-uint8_t favBits[32]={0};
+// Fixed-capacity bitmap: kScenarioCount is externally linked (not
+// constexpr). 1024 slots leave headroom over the 362-case catalog; every
+// access goes through favoriteSlotValid(), and cyd32UiBegin() refuses to
+// use favorites if the catalog ever outgrows this capacity.
+constexpr size_t kFavoriteCapacity=1024;
+constexpr size_t kLegacyFavoriteBytes=32; // pre-v1.2 NVS blob (256 slots)
+uint8_t favBits[kFavoriteCapacity/8]={0};
+bool favoriteSlotValid(size_t i){return i<kScenarioCount&&i<kFavoriteCapacity;}
+bool isFavorite(size_t i){
+  return favoriteSlotValid(i)&&((favBits[i/8]>>(i%8))&1u);
+}
 struct HistoryEntry { char id[56]; char status[20]; uint32_t uptime; };
 HistoryEntry history[8]{};
 uint8_t historyHead=0,historyCount=0;
@@ -656,7 +665,9 @@ void bubbleLine(const char* source,char* dest,size_t cap,int font,int maxPx){
 // Preserve full long joke wording on a small ST7798 by wrapping at a
 // whole-word boundary. Only use second line when a single font-2 line
 // exceeds the available 282 px. No scrolling or long redraw work.
-void speechWrap(const char* phrase,char first[64],char second[64],int maxPx){
+void speechWrap(const char* phrase,char* first,size_t firstCap,
+                char* second,size_t secondCap,int maxPx){
+  if(!first||!second||!firstCap||!secondCap)return;
   second[0]='\0';
   if(!phrase||!phrase[0])return;
   lcd.setTextFont(2);lcd.setTextSize(1);
@@ -678,8 +689,8 @@ void speechWrap(const char* phrase,char first[64],char second[64],int maxPx){
   }
   if(best>=0){
     whole[best]='\0';
-    snprintf(first,64,"%s",whole);
-    snprintf(second,64,"%s",whole+best+1);
+    snprintf(first,firstCap,"%s",whole);
+    snprintf(second,secondCap,"%s",whole+best+1);
   }
 }
 void speechBubble(const char* active,bool suite){
@@ -690,7 +701,7 @@ void speechBubble(const char* active,bool suite){
   char primary[64],detail[32];
   bubbleLine(speechLine(),primary,sizeof(primary),2,282);
   bubbleLine(failed?radioStartError:"",detail,sizeof(detail),1,282);
-  if(!failed)speechWrap(speechLine(),primary,detail,282);
+  if(!failed)speechWrap(speechLine(),primary,sizeof(primary),detail,sizeof(detail),282);
   const bool hasDetail=detail[0]!='\0';
   lcd.setTextFont(2);
   const int primaryW=lcd.textWidth(primary);
@@ -925,7 +936,7 @@ void detailScreen(){
   label(14,146,detail,kMuted);
   snprintf(detail,sizeof(detail),"DURATION: %us   SYNTHETIC TEST",(unsigned)durationSeconds);
   label(14,174,detail,kYellow);
-  const bool fav=c&&((favBits[selected/8]>>(selected%8))&1u);
+  const bool fav=c&&isFavorite(selected);
   label(14,196,fav?"FAVORITE: YES [TAP TO REMOVE]":"FAVORITE: NO [TAP TO ADD]",kMuted);
   label(246,22,"FAVS >",kCyan);
   label(246,44,"HIST >",kCyan);
@@ -1380,17 +1391,17 @@ void menuRow(int y,const char* title,const char* sub,bool chosen){
 
 size_t favoriteCount(){
   size_t count=0;
-  for(size_t i=0;i<kScenarioCount;++i)if(favBits[i/8]&(1u<<(i%8)))++count;
+  for(size_t i=0;i<kScenarioCount;++i)if(isFavorite(i))++count;
   return count;
 }
 const Scenario* favoriteAt(size_t rank,size_t* raw=nullptr){
-  for(size_t i=0;i<kScenarioCount;++i)if(favBits[i/8]&(1u<<(i%8))){
+  for(size_t i=0;i<kScenarioCount;++i)if(isFavorite(i)){
     if(rank--==0){if(raw)*raw=i;return &kScenarios[i];}
   }
   return nullptr;
 }
 void toggleFavorite(){
-  if(selected>=kScenarioCount)return;
+  if(!favoriteSlotValid(selected))return;
   favBits[selected/8]^=(uint8_t)(1u<<(selected%8));
   if(prefs.begin("sqemitfav",false)){
     if(prefs.putBytes("fav",favBits,sizeof(favBits))!=sizeof(favBits))
@@ -2017,7 +2028,7 @@ void portraitPage(const char* active,uint32_t remaining,bool suite){
       if(i==0){head="SELECTED SIGNAL";sub=c?c->id:"NONE";}
       if(i==1){head="EXPECTED CLASS";sub=c?c->expected:"NONE";}
       if(i==2){head="FAVORITE - TAP TO TOGGLE";
-        sub=c&&((favBits[selected/8]>>(selected%8))&1u)?"SAVED":"NOT SAVED";}
+        sub=c&&isFavorite(selected)?"SAVED":"NOT SAVED";}
       if(i==3){head="DURATION";snprintf(value,sizeof(value),"%u SECONDS",durationSeconds);sub=value;}
     }else if(screen==Screen::Activity){
       static const char* labels[]={"RADIO DRIVER","START EVENTS","END EVENTS","START/END ERRORS"};
@@ -2335,8 +2346,16 @@ void cyd32UiBegin(){
   Squachy::holdBubble(true);
 #endif
   if(prefs.begin("sqemitfav",true)){
-    if(prefs.getBytesLength("fav")==sizeof(favBits))prefs.getBytes("fav",favBits,sizeof(favBits));
+    // Accept the current blob, or migrate the legacy 32-byte (256-slot)
+    // blob into the first slots. Any other length is ignored.
+    const size_t saved=prefs.getBytesLength("fav");
+    if(saved==sizeof(favBits)||saved==kLegacyFavoriteBytes)
+      prefs.getBytes("fav",favBits,saved);
     prefs.end();
+  }
+  if(kScenarioCount>kFavoriteCapacity){
+    Serial.println("ERROR,FAVORITES_CAPACITY_EXCEEDED");
+    memset(favBits,0,sizeof(favBits));
   }
   lcd.invertDisplay(panelInverted);
   lcd.fillScreen(kBg);
@@ -2789,7 +2808,7 @@ void cyd32UiStreamState(const char* activeId,uint32_t remainingMs,
   }
   if(screen==Screen::Details&&(force||now-lastListsAt>=1000u)){
     lastListsAt=now;
-    const bool fav=chosen&&((favBits[selected/8]>>(selected%8))&1u);
+    const bool fav=chosen&&isFavorite(selected);
     Serial.printf("UI FAVORITE 1 %s %u\n",chosen?chosen->id:"NONE",fav?1u:0u);
   }
   if(screen==Screen::Favorites&& (force||now-lastListsAt>=1000u)){

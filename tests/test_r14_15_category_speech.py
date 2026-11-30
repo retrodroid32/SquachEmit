@@ -151,7 +151,8 @@ class CategoryBanterTests(unittest.TestCase):
   self.assertIn("case DeviceCategory::IBeacon:",ui)
   self.assertIn("case DeviceCategory::Raven:",ui)
   self.assertIn("case DeviceCategory::General:",ui)
-  self.assertIn("speechWrap(speechLine(),primary,detail,282)",ui)
+  self.assertIn("speechWrap(speechLine(),primary,sizeof(primary),detail,sizeof(detail),282)",ui)
+  self.assertNotIn("snprintf(second,64",ui)  # never assume the caller buffer size
   self.assertIn('const bool hasDetail=detail[0]',ui)
   self.assertIn("Cyd32FramePush::push(panel,halfFrame.buf()",ui)
   self.assertIn("SqeTouchWizard::runInteractive",ui)

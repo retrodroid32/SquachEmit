@@ -252,7 +252,10 @@
   function csvEscape(value) {
     var s=trim(value);
     // Spreadsheet formula injection protection for user-supplied notes/IDs.
-    if (/^[=+@\t]/.test(s) || /^-[^0-9]/.test(s)) s="'"+s;
+    // Plain negative numbers (RSSI, latency) stay numeric for score_trials.py;
+    // anything else starting with -, =, +, @, tab or CR is neutralised
+    // ("-1+cmd|..." is a formula, not a number).
+    if (/^[=+@\t\r]/.test(s) || (/^-/.test(s) && !/^-\d+(?:\.\d+)?$/.test(s))) s="'"+s;
     return /[",\r\n]/.test(s) ? '"'+s.replace(/"/g,'""')+'"' : s;
   }
   function exportCsv(rows) {

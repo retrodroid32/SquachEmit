@@ -16,8 +16,15 @@
     pink:0xF96F,vaporPink:0xFB99,vaporPurple:0xBB5F,yellow:0xFFD2,
     green:0x07E0,white:0xFFFF,muted:0x7393,ink:0x1801,
     furDark:0x38C0,furMain:0x5941,furLight:0x9326,skin:0xF60F,skinDark:0xCB88};
-  const CATEGORIES=['AXON','DRONES / REMOTE ID','FLOCK','GENERAL / CONTROLS',
-    'HACKER DEVICES','IBEACON','RAVEN','SERIAL MODULES','SMART GLASSES','TRACKERS'];
+  // Same order as firmware include/scenario_library.h DeviceCategory: the
+  // device streams this enum's index in UI STATE. Keep both in lockstep
+  // (tests/test_desktop_category_parity.py checks every catalog case).
+  const CATEGORIES=['ALPR','AXON','CAMERAS / DASHCAMS','DRONES / REMOTE ID',
+    'FLOCK','GENERAL / CONTROLS','HACKER DEVICES','IBEACON',
+    'LISTENERS','RAVEN','RING','SERIAL MODULES','SMART GLASSES','TRACKERS'];
+  const CAT=Object.fromEntries(['ALPR','AXON','CAMERAS','DRONES','FLOCK',
+    'GENERAL','HACKER','IBEACON','LISTENERS','RAVEN','RING','SERIAL',
+    'GLASSES','TRACKERS'].map((k,i)=>[k,i]));
   function hex565(w){
     w=Number(w)&65535;
     const r=(w>>11)&31,g=(w>>5)&63,b=w&31;
@@ -28,11 +35,11 @@
     const a=String(line||'').trim().split(/ +/);
     if(a.length!==17||a[0]!=='UI'||a[1]!=='STATE'||a[2]!=='1')
       return null;
-    const screens=['HOME','CATEGORIES','LIBRARY','DURATION','DETAILS','DIAGNOSTICS','FAVORITES','HISTORY','SETTINGS','HELP','IDENTITY','RECOVERY','ACTIVITY','EVIDENCE','QUICKFILTER','PORTRAIT','CALIBRATION','COLORS'];
+    const screens=['HOME','CATEGORIES','LIBRARY','DURATION','DETAILS','DIAGNOSTICS','FAVORITES','HISTORY','SETTINGS','HELP','IDENTITY','RECOVERY','ACTIVITY','EVIDENCE','QUICKFILTER','PORTRAIT','CALIBRATION','COLORS','MENU','OUTFITS','OTA','BACKGROUNDS'];
     if(!screens.includes(a[3]))return null;
     const num=(i,max)=>/^\d+$/.test(a[i])&&Number.isSafeInteger(Number(a[i]))
       &&Number(a[i])<=max?Number(a[i]):null;
-    const cat=num(4,9),page=num(5,100),catPage=num(6,5);
+    const cat=num(4,CATEGORIES.length-1),page=num(5,100),catPage=num(6,Math.ceil(CATEGORIES.length/4)-1);
     const duration=num(8,30),remaining=num(10,60000);
     const suite=num(11,1),calibrated=num(12,1),petMs=num(15,2000),uptime=num(16,4294967295);
     if([cat,page,catPage,duration,remaining,suite,calibrated,petMs,uptime].some(x=>x===null)
@@ -43,18 +50,29 @@
       selected:a[7],duration,active:a[9],remaining,suite:!!suite,
       calibrated:!!calibrated,starting:a[13],error:a[14],petMs,uptime};
   }
+  // Exact port of firmware deviceCategory() (include/scenario_library.h).
   function categoryFor(s){
-    const id=s.id||'';
-    if(/^RID-|^OUI-|^BLE-DRONE$|^BLE-NEG-DRONE-UUID$/.test(id))return 1;
-    if(/^BLE-AXON|^WIFI-AXON|^WIFI-NEG-AXON-NOHYPHEN$/.test(id))return 0;
-    if(/^BLE-FLOCK|^WIFI-FLOCK|^BLE-NEG-PENGUIN-9$|^BLE-NEG-BARE9$|^WIFI-NEG-FLOCKHART$/.test(id))return 2;
-    if(/^BLE-META|^BLE-NEG-META-ADJ$|^BLE-NEG-SNAP-ADJ$/.test(id))return 8;
-    if(/^BLE-RAVEN|^BLE-NEG-RAVEN-3600$/.test(id))return 6;
-    if(/^BLE-SKIM|^BLE-NEG-JDY16-EXTRA$/.test(id))return 7;
-    if(/^BLE-HACKER|^WIFI-HACKER|^BLE-NEG-FLIP-MFG$|^WIFI-NEG-PAGER-/.test(id))return 4;
-    if(/^BLE-IBEACON|^BLE-NEG-IBEACON-SHORT$/.test(id))return 5;
-    if(/^BLE-AIRTAG|^BLE-TILE|^BLE-SAMSUNG|^BLE-GOOGLE|^BLE-NEG-APPLE$/.test(id))return 9;
-    return 3;
+    const id=s.id||'',exp=s.expected||'';
+    if(/^V150-|^FORK-OUI-/.test(id)){
+      const byLabel={ALPR:CAT.ALPR,CAMERA:CAT.CAMERAS,LISTENER:CAT.LISTENERS,
+        RING:CAT.RING,AXON:CAT.AXON,FLOCK:CAT.FLOCK,DRONE:CAT.DRONES,
+        RAVEN:CAT.RAVEN,META:CAT.GLASSES,SKIMMER:CAT.SERIAL,HACKER:CAT.HACKER,
+        GOOGLE_TAG:CAT.TRACKERS,TILE:CAT.TRACKERS,AIRTAG:CAT.TRACKERS};
+      if(Object.prototype.hasOwnProperty.call(byLabel,exp))return byLabel[exp];
+      if(id.includes('AIRPODS')||id.includes('GOOGLE-'))return CAT.TRACKERS;
+      if(id.includes('CAM-'))return CAT.CAMERAS;
+      return CAT.GENERAL;
+    }
+    if(/^RID-|^OUI-|^BLE-DRONE$|^BLE-NEG-DRONE-UUID$/.test(id))return CAT.DRONES;
+    if(/^BLE-AXON|^WIFI-AXON|^WIFI-NEG-AXON-NOHYPHEN$/.test(id))return CAT.AXON;
+    if(/^BLE-FLOCK|^WIFI-FLOCK|^BLE-NEG-PENGUIN-9$|^BLE-NEG-BARE9$|^WIFI-NEG-FLOCKHART$/.test(id))return CAT.FLOCK;
+    if(/^BLE-META|^BLE-NEG-META-ADJ$|^BLE-NEG-SNAP-ADJ$/.test(id))return CAT.GLASSES;
+    if(/^BLE-RAVEN|^BLE-NEG-RAVEN-3600$/.test(id))return CAT.RAVEN;
+    if(/^BLE-SKIM|^BLE-NEG-JDY16-EXTRA$/.test(id))return CAT.SERIAL;
+    if(/^BLE-HACKER|^WIFI-HACKER|^BLE-NEG-FLIP-MFG$|^WIFI-NEG-PAGER-/.test(id))return CAT.HACKER;
+    if(/^BLE-IBEACON|^BLE-NEG-IBEACON-SHORT$/.test(id))return CAT.IBEACON;
+    if(/^BLE-AIRTAG|^BLE-TILE|^BLE-SAMSUNG|^BLE-GOOGLE|^BLE-NEG-APPLE$/.test(id))return CAT.TRACKERS;
+    return CAT.GENERAL;
   }
   function prepare(cases){
     const all=Array.isArray(cases)?cases:[];
@@ -538,6 +556,15 @@
       button(p,216,155,92,29,'30 SEC');
       p.text(26,191,'SAVED FOR THE NEXT TEST',C.muted);
       footer(p,'BACK','RESET 12','DONE');
+      return true;
+    }
+    // Device-only menus: keep the live state flowing and say where to act.
+    const deviceOnly={MENU:'MAIN MENU',OUTFITS:'OUTFITS',OTA:'FIRMWARE INFO',
+      BACKGROUNDS:'BACKGROUNDS'};
+    if(deviceOnly[screen]){
+      p.text(20,27,deviceOnly[screen],C.vaporPink,2);
+      p.text(22,70,'THIS MENU IS SHOWN ON THE DEVICE SCREEN.',C.cyan);
+      p.text(22,90,'USE THE CYD TOUCHSCREEN TO CHANGE IT.',C.muted);
       return true;
     }
     return false;

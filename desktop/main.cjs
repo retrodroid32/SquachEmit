@@ -36,11 +36,14 @@ function resolveResource(urlPath,roots){
   const name=decodeURIComponent(pathname);
   if(name==='/workbench/' || name==='/workbench/index.html')
     return {file:path.join(roots.workbench,'index.html'),html:true};
+  // Same catalog the public Pages Workbench serves as cases.json
+  // (tools/build_installer_site.py): the reviewed 369-case superset of
+  // the stable 362-case firmware manifest.
   if(name==='/workbench/cases.json')
-    return {file:app.isPackaged ?
-      path.join(roots.workbench,'cases.json'):
-      path.resolve(__dirname,'..','tests','cases.json')};
-  if(/^\/workbench\/(?:app|core)\.js$/.test(name) ||
+    return {file:path.join(roots.workbench,'catalog-369.json')};
+  if(name==='/workbench/fork_expectations.json')
+    return {file:path.join(roots.workbench,'fork_expectations.json')};
+  if(/^\/workbench\/(?:app|core|runner-v2)\.js$/.test(name) ||
      name==='/workbench/style.css')
     return {file:path.join(roots.workbench,path.basename(name))};
   if(name==='/desktop/controller.js' || name==='/desktop/controller.css' ||
