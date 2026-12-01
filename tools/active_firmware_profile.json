@@ -3,23 +3,23 @@
   "scenario_count": 369,
   "firmware_sources": {
     "SquachEmit.ino": "90b4205813a2f7885bc1e12ce7431eebf7249f45",
-    "include": "e66978967aa6e4cbd90e502fce6278e2ffd50a29",
+    "include": "db0ca576809960bd8cbdc1475b7bc72c4c2aaf79",
     "lib": "bbb71a1b441d98f3ada5d709c4b67a1c3395d161",
     "platformio.ini": "c3ff3725248b4c67d60da6903982515031c501f6",
-    "src": "8051f09e830428ee01c54d60575980ff6c956e36"
+    "src": "311aefcc8f8d4e25a440c736850a9a8e95c90aaa"
   },
   "builds": {
     "cyd32-st7798": {
       "title": "SquachEmit v1.3.0-dev CYD 3.2 LAB — 369 RF Cases, Resume, A–Z Jump & Touch Test",
       "version": "v1.3.0-dev LAB · MAINLINE · 369 cases",
-      "summary": "v1.3.0-dev LAB on top of the v1.2.0 release: an interrupted suite can RESUME after power loss (never on its own), libraries are A–Z by name with JUMP A-Z, Settings > SCREEN & TOUCH adds landscape calibration, a 5-target touch test and dimming during tests, 5 brightness levels and longer idle-dim times, a first-run tour (replay from HELP), and a battery % that follows the LiPo discharge curve, measured with the radio idle. 369 bounded synthetic cases; physical receiver validation pending. SHA-256 multi-part CYD 3.2 flashing.",
+      "summary": "v1.3.0-dev LAB on top of the v1.2.0 release: an interrupted suite can RESUME after power loss (never on its own), libraries are A–Z by name with JUMP A-Z, Settings > SCREEN & TOUCH adds landscape calibration, a 5-target touch test and dimming during tests, 5 brightness levels and longer idle-dim times, a first-run tour (replay from HELP), and a battery % on upstream's LiPo table that says USB when it guesses USB power. 369 bounded synthetic cases; physical receiver validation pending. SHA-256 multi-part CYD 3.2 flashing.",
       "highlights": [
         "RESUME: if power drops mid-suite, the next boot offers RESUME / LATER / DISCARD (serial RESUME too) and re-sends the case that was cut off. Nothing transmits until you choose RESUME.",
         "Libraries list each device family A–Z by the name on screen; JUMP A-Z (landscape button, portrait RUN ALL line) opens a letter grid.",
         "Settings > MORE > SCREEN & TOUCH: calibrate landscape or portrait touch, then a 5-target touch test shows how far off taps land.",
         "Backlight 20–100% in five steps; idle dim after 30 s, 1 or 5 min; optional dimming during long tests (the waking tap never hits STOP).",
         "First-run tour on a fresh board (three pages); replay any time from HELP > SHOW THE TOUR.",
-        "Battery % follows the LiPo discharge curve (a straight 3.2–4.2 V line read 25–30 points high below 3.8 V), and is only measured with the radio idle so suites no longer read low or blank to --.",
+        "Battery: upstream SquachWatch's LiPo table, measured with the radio idle; the header shows USB + bolt when it guesses USB power (TX sag, plug jump, 4.2 V pin) and NONE with no cell fitted.",
         "369 bounded synthetic cases; LAB build, physical receiver pass/fail and new screens not yet verified on hardware."
       ]
     },
