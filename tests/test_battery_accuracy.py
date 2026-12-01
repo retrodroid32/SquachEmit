@@ -46,8 +46,13 @@ int main(){
         gate = body.index("if(!SqeBattery::quietForSample(radio,now,lastBatteryRadioAt)){")
         self.assertIn("const bool radio=onAirIndicator||txDriverActive;", body)
         self.assertIn("batteryAdcCollecting=false;", body[gate:gate + 200])
-        # The gate comes before any ADC read in the function.
-        self.assertLess(gate, body.index("analogReadMilliVolts(34)"))
+        # Display windows are only read after the gate. The one read before
+        # it is the deliberate loaded reading for the USB guess (TX sag),
+        # taken only while a Wi-Fi case transmits; it never feeds the display.
+        self.assertLess(gate, body.index("batteryAdcSamples[batteryAdcCount++]=(uint16_t)analogReadMilliVolts(34);"))
+        before = body[:gate]
+        self.assertIn("if(batteryTxIsWifi&&!loadedThisBurst&&now-txBurstAt>=2000u){", before)
+        self.assertNotIn("batteryMeter.accept", before)
 
 
 if __name__ == "__main__":

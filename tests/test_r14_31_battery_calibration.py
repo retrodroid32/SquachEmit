@@ -29,19 +29,19 @@ int main(){
   assert(centiVolts(4025)==403);  // 4.025V -> 4.03V
   assert(centiVolts(4099)==410);  // 4.099V -> 4.10V
   assert(centiVolts(correctedMv(3950,100))==405);
-  // LiPo resting curve, not a straight line: low cells read low.
+  // Upstream SquachWatch LiPo table, not a straight line: low cells read low.
   assert(lipoPercent(3000)==0);
   assert(lipoPercent(2500)==0);
-  assert(lipoPercent(3500)==10);
-  assert(lipoPercent(3600)==15);
-  assert(lipoPercent(3700)==25);
-  assert(lipoPercent(3800)==45);
-  assert(lipoPercent(3900)==65);
-  assert(lipoPercent(4000)==80);
-  assert(lipoPercent(4100)==92);
+  assert(lipoPercent(3500)==5);
+  assert(lipoPercent(3600)==10);
+  assert(lipoPercent(3700)==20);
+  assert(lipoPercent(3800)==40);
+  assert(lipoPercent(3900)==60);
+  assert(lipoPercent(4000)==75);
+  assert(lipoPercent(4100)==90);
   assert(lipoPercent(4200)==100);
   assert(lipoPercent(4300)==100);
-  assert(lipoPercent(correctedMv(3950,100))==86); // 4.05 V
+  assert(lipoPercent(correctedMv(3950,100))==82); // 4.05 V
   for(unsigned mv=3000;mv<4200;mv+=10)assert(lipoPercent(mv)<=lipoPercent(mv+10)); // monotonic
   return 0;
 }

@@ -15,10 +15,10 @@ inline uint16_t correctedMv(uint16_t rawMv,int16_t offsetMv){
   const int32_t corrected=(int32_t)rawMv+(int32_t)offsetMv;
   return (uint16_t)(corrected<0?0:corrected>5000?5000:corrected);
 }
-// Single-cell LiPo / Li-ion state of charge from *resting* voltage, using
-// the discharge curve in sqe_battery_filter.h. A straight 3.20-4.20 V line
-// read 25-30 points high below 3.8 V (3.6 V showed 40% on a ~15% cell).
-// Still an estimate: load, temperature and cell age shift the curve.
+// Single-cell LiPo state of charge from *resting* voltage, using upstream
+// SquachWatch's table (sqe_battery_filter.h). A straight 3.20-4.20 V line
+// read 25-40 points high below 3.8 V. Still an estimate: load,
+// temperature and cell age shift the curve by several points.
 inline uint8_t lipoPercent(uint16_t batteryMv) {
   const int p=SqeBattery::voltagePercent(batteryMv);
   return (uint8_t)(p<0?0:p>100?100:p);

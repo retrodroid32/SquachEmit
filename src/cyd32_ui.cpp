@@ -10,6 +10,7 @@
 #include "cyd32_frame_push.h"
 #include "sqe_bubble_timing.h"
 #include "sqe_battery_filter.h"
+#include "sqe_power_source.h"
 #include "sqe_battery_calibration.h"
 #include "sqe_bubble_layout.h"
 #include "sqe_category_quips.h"
@@ -141,6 +142,17 @@ int16_t batteryOffsetMv=0; // NVS battery-side voltage correction
 bool batteryDisplayVolts=false; // false: %, true: V; persists across restarts
 uint32_t lastBatterySample=0;
 uint32_t lastBatteryRadioAt=0; // last time a radio was on (see quietForSample)
+// USB or battery: a guess from the cell voltage (sqe_power_source.h).
+SqePower::Guess powerGuess;
+bool batteryTxIsWifi=false;     // the running case transmits Wi-Fi (load test)
+uint32_t txBurstAt=0,loadedAt=0;
+uint16_t loadedMv=0;
+bool loadedThisBurst=false;
+bool batteryOnUsb(){return powerGuess.source==SqePower::Source::Usb;}
+// No cell on the connector: the divider reads (near) zero.
+bool batteryMissing(){
+  return batteryMeter.lastWindowMillivolts&&batteryMeter.lastWindowMillivolts<SqePower::kNoCellMv;
+}
 uint32_t lastClockMinute=UINT32_MAX;
 bool portraitCalibrated=false,portraitMode=false;
 // SquachWatch five-target affine fit, stored separately from old TFT_eSPI blob.
@@ -237,7 +249,17 @@ void sampleBattery(){
   if(now<3000u)return;
 #if defined(ARDUINO_ARCH_ESP32)
   const bool radio=onAirIndicator||txDriverActive;
-  if(radio)lastBatteryRadioAt=now?now:1u;
+  if(radio){
+    lastBatteryRadioAt=now?now:1u;
+    powerGuess.noteRadio(now);
+    if(!txBurstAt)txBurstAt=now?now:1u;
+    // One loaded reading per Wi-Fi burst, 2 s in, for the TX-sag test.
+    if(batteryTxIsWifi&&!loadedThisBurst&&now-txBurstAt>=2000u){
+      uint32_t sum=0;
+      for(int i=0;i<16;++i)sum+=analogReadMilliVolts(34);
+      loadedMv=(uint16_t)(sum/16u*2u);loadedAt=now?now:1u;loadedThisBurst=true;
+    }
+  }else{txBurstAt=0;loadedThisBurst=false;}
   if(!SqeBattery::quietForSample(radio,now,lastBatteryRadioAt)){
     // Discard any window a transmission interrupted; keep the last value.
     batteryAdcCollecting=false;
@@ -263,12 +285,20 @@ void sampleBattery(){
   lastBatterySample=now;
   const bool valid=batteryMeter.accept(batteryAdcSamples);
   batteryMillivolts=batteryMeter.filteredMillivolts;
+  if(valid){
+    const uint16_t quiet=batteryMeter.lastWindowMillivolts;
+    powerGuess.window(quiet,now);
+    if(loadedAt&&now-loadedAt<20000u)powerGuess.loadPair(loadedMv,quiet);
+  }
+  loadedAt=0;
   batteryPercent=batteryMeter.displayedPercent;
-  Serial.printf("CYD32,BATTERY,raw_mV=%u,filtered_mV=%u,offset_mV=%d,corrected_mV=%u,lipo_pct=%u,spread_mV=%u,core_spread_mV=%u,valid=%u,consensus_windows=%u,unstable_windows=%u\n",
+  Serial.printf("CYD32,BATTERY,raw_mV=%u,filtered_mV=%u,offset_mV=%d,corrected_mV=%u,lipo_pct=%u,power=%s,power_why=%s,tx_sag_mV=%d,spread_mV=%u,core_spread_mV=%u,valid=%u,consensus_windows=%u,unstable_windows=%u\n",
     (unsigned)batteryMeter.rawMillivolts,
     (unsigned)batteryMeter.filteredMillivolts,
     (int)batteryOffsetMv,(unsigned)correctedBatteryMv(),
     (unsigned)SqeBatteryCalibration::lipoPercent(correctedBatteryMv()),
+    SqePower::name(powerGuess.source),powerGuess.why,
+    powerGuess.haveSag?(int)powerGuess.lastSagMv:-999,
     (unsigned)batteryMeter.sampleSpreadMillivolts,
     (unsigned)batteryMeter.coreSpreadMillivolts,
     valid?1u:0u,
@@ -288,9 +318,15 @@ void drawBatteryStatus(int x,int y){
                    batteryMillivolts<=4350u;
   const uint16_t calibrated=correctedBatteryMv();
   const uint8_t percent=SqeBatteryCalibration::lipoPercent(calibrated);
-  const uint16_t col=!valid?kMuted:calibrated<=3500u?kPink:kWhite;
+  // On USB the cell reads the charger's voltage, not its charge: say USB
+  // (a guess, see sqe_power_source.h) instead of a misleading ~100%.
+  const bool usb=batteryOnUsb()&&!batteryMissing();
+  const uint16_t col=batteryMissing()?kMuted:usb?kCyan:
+                     !valid?kMuted:calibrated<=3500u?kPink:kWhite;
   char value[8];
-  if(!valid)snprintf(value,sizeof(value),batteryDisplayVolts?"--.--V":"--%%");
+  if(batteryMissing())snprintf(value,sizeof(value),"NONE");
+  else if(usb&&!batteryDisplayVolts)snprintf(value,sizeof(value),"USB");
+  else if(!valid)snprintf(value,sizeof(value),batteryDisplayVolts?"--.--V":"--%%");
   else if(batteryDisplayVolts){
     // Round the calibrated battery voltage to the nearest 0.01V, not 0.05V.
     const unsigned shownCv=SqeBatteryCalibration::centiVolts(calibrated);
@@ -301,7 +337,11 @@ void drawBatteryStatus(int x,int y){
   lcd.setTextFont(1);lcd.setTextSize(1);
   label(x-4-lcd.textWidth(value),y-4,value,col);
   lcd.fillRect(x+1,y-5,15,10,kTaskbar);
-  if(valid){
+  if(usb){
+    // Plug-power bolt in the cell outline.
+    lcd.drawLine(x+10,y-4,x+6,y,kCyan);
+    lcd.drawLine(x+10,y,x+6,y+3,kCyan);lcd.drawFastHLine(x+6,y,5,kCyan);
+  }else if(valid&&!batteryMissing()){
     const int fill=(int)((unsigned)percent*13u/100u);
     const uint16_t levelCol=calibrated<=3500u?kPink:kGreen;
     if(fill>0)lcd.fillRect(x+2,y-4,fill,8,levelCol);
@@ -1349,7 +1389,12 @@ void batteryCalibrationScreen(){
     const unsigned rawCv=SqeBatteryCalibration::centiVolts(batteryMillivolts);
     snprintf(line,sizeof(line),"RAW: %u.%02u V",rawCv/100u,rawCv%100u);
   }
-  menuRow(46,line,"GPIO34, 2:1 DIVIDER, SETTLING FILTER");
+  // Calibrating against a meter only makes sense on battery: on USB the
+  // cell reads the charger's voltage.
+  menuRow(46,line,batteryMissing()?"NO BATTERY ON THE CONNECTOR":
+                  batteryOnUsb()?"ON USB (GUESS): UNPLUG TO CALIBRATE":
+                  powerGuess.source==SqePower::Source::Battery?"ON BATTERY (GUESS) - GPIO34, 2:1":
+                  "GPIO34, 2:1 DIVIDER, SETTLING FILTER");
   if(batteryPercent<0)snprintf(line,sizeof(line),"ADJUSTED: WAITING");
   else{
     const uint16_t adjusted=correctedBatteryMv();
@@ -3175,7 +3220,26 @@ Cyd32UiAction cyd32UiTick(const char* active,uint32_t remaining,bool suite){
   const uint32_t priorBatterySample=lastBatterySample;
   const int8_t priorBattery=batteryPercent;
   const int prevBatteryVoltageStep=batteryDisplayTick();
+  {
+    // Load test only trusts Wi-Fi cases: BLE draws too little to sag.
+    static const char* lastActive=nullptr;
+    if(active!=lastActive){
+      lastActive=active;batteryTxIsWifi=false;
+      if(active&&*active)for(size_t i=0;i<kScenarioCount;++i)
+        if(strcmp(kScenarios[i].id,active)==0){
+          batteryTxIsWifi=kScenarios[i].kind==Kind::WifiAp||kScenarios[i].kind==Kind::WifiRemoteId;
+          break;
+        }
+    }
+  }
   sampleBattery();
+  {
+    static SqePower::Source lastSource=SqePower::Source::Unknown;
+    static bool lastMissing=false;
+    if(powerGuess.source!=lastSource||batteryMissing()!=lastMissing){
+      lastSource=powerGuess.source;lastMissing=batteryMissing();redraw=true;
+    }
+  }
 #if defined(ARDUINO_ARCH_ESP32)
   const time_t clockNow=time(nullptr);
   if(clockNow>1704067200){

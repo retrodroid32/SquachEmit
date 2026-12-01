@@ -82,17 +82,19 @@ int main(){
   SqeBattery::Meter noisy;
   set(adc,2000);
   for(int i=0;i<4;++i)noisy.accept(adc);
-  assert(noisy.displayedPercent==80);
+  assert(noisy.displayedPercent==75); // 4.00 V on upstream's LiPo table
   set(adc,2120);
   assert(noisy.accept(adc));
-  assert(noisy.displayedPercent==80); // allow one transient
+  assert(noisy.displayedPercent==75); // allow one transient
   assert(noisy.accept(adc));
   assert(noisy.displayedPercent==-1); // reject extended disagreement
 
   // Wide within-window noise should be rejected, even with plausible mean.
   for(size_t i=0;i<SqeBattery::kSamples;++i)adc[i]=(i&1)?1900:2200;
   assert(!noisy.accept(adc));
-  assert(SqeBattery::voltagePercent(3200)==3);
+  assert(SqeBattery::voltagePercent(3200)==0);
+  assert(SqeBattery::voltagePercent(3700)==20);
+  assert(SqeBattery::voltagePercent(3850)==50);
   assert(SqeBattery::voltagePercent(4200)==100);
   return 0;
 }

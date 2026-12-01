@@ -31,14 +31,14 @@ class R1426HeaderBatteryTests(unittest.TestCase):
         self.assertIn("const int fill=(int)((unsigned)percent*13u/100u);", battery)
         self.assertIn('lcd.drawRect(x,y-6,17,12,kWhite);', battery)
 
-    def test_battery_gauge_has_no_charging_symbols(self):
+    def test_usb_mark_comes_only_from_the_power_guess(self):
+        # No charge-status pin exists; USB is a guess (sqe_power_source.h).
         start = SOURCE.index("void drawBatteryStatus(")
         end = SOURCE.index("void drawTxBeacon(", start)
         battery = SOURCE[start:end]
-        self.assertNotIn("batteryCharging", battery)
-        self.assertNotIn("charging", battery.lower())
-        self.assertNotIn("kYellow", battery)
-        self.assertNotIn('label(x+7,y-4,', battery)
+        self.assertIn("const bool usb=batteryOnUsb()&&!batteryMissing();", battery)
+        self.assertIn('snprintf(value,sizeof(value),"USB");', battery)
+        self.assertIn('snprintf(value,sizeof(value),"NONE");', battery)
         self.assertNotIn("SQE_BAT_CHARGE_PIN", SOURCE)
 
     def test_battery_reading_awaits_multiple_stable_windows(self):

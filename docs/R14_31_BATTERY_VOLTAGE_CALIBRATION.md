@@ -4,34 +4,59 @@ For the CYD 3.2 E32R32P board only.
 
 ## Percentage: LiPo discharge curve (v1.3.0-dev)
 
-The percentage follows a single-cell **LiPo / Li-ion resting discharge
-curve**, interpolated between these points:
+The percentage follows a single-cell **LiPo resting discharge curve**,
+the same table upstream SquachWatch uses, so both devices show the same
+number for the same voltage. Between points it is interpolated:
 
-| Voltage | 3.00 | 3.30 | 3.50 | 3.60 | 3.70 | 3.80 | 3.90 | 4.00 | 4.10 | 4.20 |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Percent | 0 | 5 | 10 | 15 | 25 | 45 | 65 | 80 | 92 | 100 |
+| Voltage | 3.30 | 3.50 | 3.60 | 3.70 | 3.75 | 3.80 | 3.85 | 3.90 | 4.00 | 4.10 | 4.20 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Percent | 0 | 5 | 10 | 20 | 30 | 40 | 50 | 60 | 75 | 90 | 100 |
 
 Earlier builds used a straight line from 3.20 V = 0% to 4.20 V = 100%.
 A LiPo spends most of its capacity between about 3.7 and 4.0 V, so the
-straight line read 25–30 points high below 3.8 V (3.6 V showed 40% on a
-cell with roughly 15% left). The top end barely changes.
+straight line read 25–40 points high below 3.8 V (3.6 V showed 40% on a
+cell with roughly 10% left). Published resting tables put 3.70 V at
+roughly 10–30% and 3.85 V near 50%; this table sits in that range.
 
-This is still an estimate from voltage. It is most accurate with the
-board idle on battery; see "When the reading can't be trusted" below.
-The header shows whole percentage points and the icon fill uses the same
-percentage.
+This is still an estimate from voltage, good to about ±10%: cells differ,
+and the board's own load pulls the reading slightly below the true
+resting voltage. The header shows whole percentage points and the icon
+fill uses the same percentage.
+
+## USB or battery (a guess)
+
+The board has no wire telling the ESP32 that USB is connected or that
+the TP4054 is charging (its CHRG pin only drives the charge LED). The
+firmware guesses from the battery voltage:
+
+- **Wi-Fi transmit sag:** on battery a Wi-Fi test pulls the cell down by
+  20 mV or more. On USB the board runs from USB and the cell doesn't
+  move; three Wi-Fi tests in a row with no sag mean USB. BLE tests draw
+  too little current to tell.
+- **Jump:** plugging in lifts the reading by 40 mV or more within one
+  reading; unplugging drops it.
+- **Pinned at 4.2 V:** at boot, four steady readings at 4.18 V or above
+  mean the charger is holding a full cell.
+- **Rising:** with the radio idle for six minutes, a rise of 30 mV over
+  four minutes means charging; a fall of 30 mV means battery.
+
+On USB the header shows **USB** and a bolt instead of a percentage (SHOW V
+still shows the voltage, in cyan). Under 2.5 V on the connector it shows
+**NONE**: no battery fitted. The serial `CYD32,BATTERY` line reports
+`power`, `power_why` and `tx_sag_mV` so the thresholds can be checked on
+real hardware. For a definite answer, see
+[CHARGE_SENSE_MOD.md](CHARGE_SENSE_MOD.md).
 
 ## When the reading can't be trusted
 
 - **Transmitting:** radio current sags the cell. Since v1.3.0-dev the
   board only measures with the radio idle (1.5 s after the last
   transmission) and keeps the last value meanwhile.
-- **USB plugged in:** the TP4054 charger holds the battery near its
-  charge voltage, so the reading climbs toward 4.2 V (~100%) while
-  charging, whatever the real charge. Unplug and wait a minute for a
-  resting reading. The board has no charge-status pin, so it can't tell.
-- **No battery, USB plugged in:** the charger output alone can read as a
-  near-full battery. Ignore the percentage without a battery fitted.
+- **USB plugged in:** the charger holds the battery near its charge
+  voltage. The header says USB once the guess above notices; until then
+  it can read high. Unplug and wait a minute for a resting reading.
+- **No battery, USB plugged in:** the charger output alone may read as a
+  full cell; the pinned-at-4.2 V rule usually shows USB then.
 
 This voltage-based estimate is **not true battery state-of-charge**,
 especially while USB charging or under RF load.
@@ -60,7 +85,7 @@ or animation timing.
 
 Example: if the display shows **3.95 V RAW** but the multimeter reads
 **4.05 V**, press **+50 mV** twice to set an offset of +100 mV. The
-corrected display will read **4.05 V**, corresponding to **~86%** on the
+corrected display will read **4.05 V**, corresponding to **~82%** on the
 LiPo curve.
 
 ## Diagnostics
@@ -94,7 +119,7 @@ percentage in either mode.
 
 The existing calibration controls (±10 mV, ±50 mV and RESET) remain
 unchanged. On portrait, the center footer remains STOP while transmitting.
-No charging indicator is reintroduced.
+Since v1.3.0-dev the header shows USB when the board guesses it is on USB (see above).
 
 ## R14.33 — Two decimal places without 0.05 V stepping
 
