@@ -14,8 +14,8 @@ class ExtendedVendorOuiTests(unittest.TestCase):
   catalog=json.loads((ROOT/"tests/cases.json").read_text())
   by_id={x["id"]:x for x in catalog}
   self.assertEqual(len(entries),29)
-  self.assertEqual(len(catalog),369)
-  self.assertEqual(len(by_id),369)
+  self.assertEqual(len(catalog),399)
+  self.assertEqual(len(by_id),399)
   self.assertEqual(len({x["prefixHex"] for x in entries}),29)
   for item in entries:
    self.assertEqual(len(item["prefixHex"])*4,item["bits"])

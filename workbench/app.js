@@ -121,7 +121,7 @@
   function option(value,label){var o=document.createElement('option');o.value=value;o.textContent=label;return o;}
   function formatPct(x){return x===null?'—':(x*100).toFixed(1)+'%';}
   function validSha(str){return /^[a-f0-9]{7,40}$/i.test(String(str||'').trim());}
-  // The full 369-case source stays untouched for catalog hashing, RF and batch
+  // The full 399-case source stays untouched for catalog hashing, RF and batch
   // operations. Only the visible manual selector is sorted/searched.
   function renderCaseOptions(preferred){
     var previous=preferred===undefined?ui.caseSelect.value:preferred;
@@ -298,7 +298,7 @@
   function updateBatchUi(){
     var ready=!!devices.emitter.port&&!!devices.receiver.port&&
       !opening.emitter&&!opening.receiver&&ui.authorization.checked&&
-      !startingRun&&!awaitingBegin&&!transmitting&&cases.length===369;
+      !startingRun&&!awaitingBegin&&!transmitting&&cases.length===399;
     var duration=Number(ui.batchDuration.value),gap=Number(ui.batchGap.value);
     var valid=Number.isInteger(duration)&&duration>=3&&duration<=30&&
       Number.isInteger(gap)&&gap>=3&&gap<=30;
@@ -311,9 +311,9 @@
       ui[id].disabled=batch.active;
     });
     ui.caseSearchClear.disabled=batch.active||preparingBatch||!ui.caseSearch.value;
-    ui.batchProgress.max=batch.queue.length||cases.length||369;
+    ui.batchProgress.max=batch.queue.length||cases.length||399;
     ui.batchProgress.value=batch.completed;
-    text('batchCount',batch.completed+' / '+(batch.queue.length||cases.length||369)+
+    text('batchCount',batch.completed+' / '+(batch.queue.length||cases.length||399)+
       ' completed · '+batch.failures+' failed attempts · '+
       batch.unverified+' unverified cases'+
       (batch.active?(batch.paused?' · PAUSED':batch.pauseRequested?' · PAUSING':' · RUNNING'):''));
@@ -714,7 +714,7 @@
     // Do not silently skip a test when the transmitter never confirms RUN,
     // reports an error, or fails to finish. The CSV is created from actual
     // TRUTH records, whereas the queue index represents attempted cases.
-    // Advancing on failure previously made "369 complete" possible with
+    // Advancing on failure previously made "399 complete" possible with
     // substantially fewer transmitted trials in the exported CSV.
     if(failed){
       batch.failures++;
@@ -1317,7 +1317,7 @@
           }
         }
         if(token!==runToken || !devices.emitter.port)return;
-        // An intermittent LOG timeout cannot halt a 369-signal suite.
+        // An intermittent LOG timeout cannot halt a 399-signal suite.
         // The individual case remains UNTESTED unless independent receiver
         // evidence is subsequently captured with a complete baseline.
         if(fromBatch&&!baseline){
@@ -1431,7 +1431,7 @@
   }
   function applyReceiverLibrary(){
     if(trials.length || batch.active)throw Error('Export and clear the existing trial ledger before switching receiver libraries');
-    if(!forkProfile || baseCases.length!==369)throw Error('Receiver catalog is not available');
+    if(!forkProfile || baseCases.length!==399)throw Error('Receiver catalog is not available');
     cases=core.receiverCatalog(baseCases,ui.receiverLibrary.value,forkProfile);
     cases.sort(function(a,b){return a.id.localeCompare(b.id);});
     catalog={};
@@ -1468,8 +1468,8 @@
       if(forkProfile.schema!==1 || forkProfile.baseline_expected_source!=='tests/cases.json' ||
          !forkProfile.signature_blob_sha || Object.keys(forkProfile.overrides||{}).length!==19)
         throw new Error('Unexpected receiver fork expectation profile');
-      if(!Array.isArray(data)||data.length!==369)
-        throw new Error('Expected exactly 369 current firmware catalog cases');
+      if(!Array.isArray(data)||data.length!==399)
+        throw new Error('Expected exactly 399 current firmware catalog cases');
       var ids=new Set();
       data.forEach(function(c){
         if(!c||typeof c.id!=='string'||ids.has(c.id)||
@@ -1487,7 +1487,7 @@
       ui.observed.replaceChildren(option('','Not evaluated'));
       values.forEach(function(s){ui.observed.appendChild(option(s,s));});
       chooseCase();redrawTrials();updateBatchUi();
-      notice('Loaded 369 synthetic test cases for '+ui.receiverLibrary.options[ui.receiverLibrary.selectedIndex].text+'. Nothing is transmitting.',false);
+      notice('Loaded 399 synthetic test cases for '+ui.receiverLibrary.options[ui.receiverLibrary.selectedIndex].text+'. Nothing is transmitting.',false);
     }catch(e){
       notice('Catalog could not load: '+e.message+'. Run the published workbench site or the build-installer static output.',true);
       ui.caseSelect.replaceChildren(option('','Case catalog unavailable'));

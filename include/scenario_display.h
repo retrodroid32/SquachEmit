@@ -80,6 +80,12 @@ inline void scenarioDeviceName(const Scenario& s,char* out,size_t cap){
     name="Wi-Fi Pineapple";
   }else if(std::strcmp(id,"WIFI-HACKER-PWN")==0){
     name="ESP Deauther";
+  }else if(std::strcmp(id,"WIFI-HACKER-PWNAGOTCHI")==0){
+    name="Pwnagotchi";
+  }else if(std::strcmp(id,"WIFI-HACKER-EVILTWIN")==0){
+    name="Evil Twin AP";
+  }else if(std::strcmp(id,"WIFI-HACKER-DEAUTH")==0){
+    name="Deauth Burst";
   }else if(sqeStarts(id,"BLE-FLOCK-")||sqeStarts(id,"WIFI-FLOCK")||
            std::strcmp(id,"BLE-NEG-BARE9")==0){
     name="Flock Safety";
@@ -103,6 +109,10 @@ inline void scenarioDeviceName(const Scenario& s,char* out,size_t cap){
     name="Samsung SmartTag";
   }else if(sqeStarts(id,"BLE-TILE")){
     name="Tile Tracker";
+  }else if(sqeStarts(id,"BLE-TRACK")){
+    name="Pebblebee Tracker";
+  }else if(std::strcmp(id,"BLE-GOOGLE-SVCDATA")==0){
+    name="Google Tracker";
   }else if(std::strcmp(id,"BLE-GOOGLE")==0){
     name="Eddystone / Google control";
   }else if(sqeStarts(id,"BLE-IBEACON")||sqeStarts(id,"BLE-NEG-IBEACON")){
@@ -111,6 +121,10 @@ inline void scenarioDeviceName(const Scenario& s,char* out,size_t cap){
     name="Apple Find My control";
   }else if(std::strcmp(id,"BLE-NEG-DRONE-UUID")==0){
     name="OpenDroneID control";
+  }else if(sqeStarts(id,"BLE-AXON-GAP")){
+    name="LE equipment (name guess)";
+  }else if(std::strcmp(id,"BLE-AXON-BODYWORN")==0){
+    name="Utility BodyWorn";
   }else if(sqeStarts(id,"BLE-AXON")||sqeStarts(id,"WIFI-AXON")||
            sqeStarts(id,"WIFI-NEG-AXON")){
     name="Axon Body Camera";

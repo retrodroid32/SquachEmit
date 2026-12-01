@@ -30,25 +30,35 @@ class V150SignatureCoverage(unittest.TestCase):
         represented=sum(bool(x["fixture_ids"]) for table in m["tables"].values() for x in table)
         self.assertEqual(m["table_covered_count"],represented)
         self.assertEqual(represented,220)
+        # Eight in-vehicle-router OUIs were AXON in v1.50 but removed in
+        # SquachWatch v1.51 (#167); their fixtures now carry the current
+        # stock expectation NONE while the v1.50 manifest still records AXON.
+        v151_removed={"V150-OUI-AXON-003044","V150-OUI-AXON-00E01C",
+                      "V150-OUI-AXON-00A0D5","V150-OUI-AXON-28A331",
+                      "V150-OUI-AXON-50139D","V150-OUI-AXON-64CE6E",
+                      "V150-OUI-AXON-84DB2F","V150-OUI-AXON-CC934A"}
         for table in m["tables"].values():
             for rule in table:
                 for id in rule["fixture_ids"]:
                     self.assertIn(id,self.byid)
-                    self.assertEqual(self.byid[id]["expected"],rule["category"])
+                    want="NONE" if id in v151_removed else rule["category"]
+                    self.assertEqual(self.byid[id]["expected"],want)
         self.assertEqual(m["physical_receiver_validation"],"NOT PERFORMED")
 
     def test_catalog_is_bounded_and_includes_new_family_tests(self):
-        self.assertEqual(len(self.cases),369)
-        self.assertEqual(len(self.byid),369)
+        self.assertEqual(len(self.cases),399)
+        self.assertEqual(len(self.byid),399)
         self.assertEqual(len([x for x in self.cases if x["id"].startswith("V150-")]),180)
         self.assertLessEqual(len(self.cases),65535)  # two-octet identity
         positive={c["expected"] for c in self.cases if c["expected"]!="NONE"}
         self.assertEqual(positive,{
             "FLOCK","AXON","META","SKIMMER","RAVEN","AIRTAG","DRONE",
             "ALPR","CAMERA","SAMSUNG_TAG","GOOGLE_TAG","TILE","RING",
-            "IBEACON","HACKER","LISTENER"
+            "IBEACON","HACKER","LISTENER",
+            # v1.3.0-dev raw 802.11 fixtures
+            "DEAUTH","EVILTWIN"
         })
-        self.assertFalse(positive & {"LORAWAN","DEAUTH","EVILTWIN","MINE"})
+        self.assertFalse(positive & {"LORAWAN","MINE"})
         for id in ("V150-SSID-BLACKVUE","V150-OUI-RING-AC9FC3",
                    "V150-SSID-GOOGLEHOME","V150-BLE-HOMEPOD-SIRI",
                    "V150-BLE-GOOGLE-FMDN40","V150-BLE-AIRTAG-NEAR",

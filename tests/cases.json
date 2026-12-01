@@ -2271,8 +2271,8 @@
     "id": "V150-OUI-AXON-003044",
     "carrier": "WIFI",
     "kind": "WifiAp",
-    "expected": "AXON",
-    "description": "Cradlepoint upstream v1.50 OUI 003044 | SYNTHETIC; MAC only; no device authentication",
+    "expected": "NONE",
+    "description": "Cradlepoint upstream v1.50 OUI 003044 | removed from AXON in SquachWatch v1.51 (#167); SYNTHETIC; MAC only; no device authentication",
     "code": 6,
     "text": "SQE-150-003044"
   },
@@ -2280,8 +2280,8 @@
     "id": "V150-OUI-AXON-00E01C",
     "carrier": "WIFI",
     "kind": "WifiAp",
-    "expected": "AXON",
-    "description": "Cradlepoint upstream v1.50 OUI 00E01C | SYNTHETIC; MAC only; no device authentication",
+    "expected": "NONE",
+    "description": "Cradlepoint upstream v1.50 OUI 00E01C | removed from AXON in SquachWatch v1.51 (#167); SYNTHETIC; MAC only; no device authentication",
     "code": 6,
     "text": "SQE-150-00E01C"
   },
@@ -2289,8 +2289,8 @@
     "id": "V150-OUI-AXON-00A0D5",
     "carrier": "WIFI",
     "kind": "WifiAp",
-    "expected": "AXON",
-    "description": "AirLink upstream v1.50 OUI 00A0D5 | SYNTHETIC; MAC only; no device authentication",
+    "expected": "NONE",
+    "description": "AirLink upstream v1.50 OUI 00A0D5 | removed from AXON in SquachWatch v1.51 (#167); SYNTHETIC; MAC only; no device authentication",
     "code": 6,
     "text": "SQE-150-00A0D5"
   },
@@ -2298,8 +2298,8 @@
     "id": "V150-OUI-AXON-28A331",
     "carrier": "WIFI",
     "kind": "WifiAp",
-    "expected": "AXON",
-    "description": "AirLink upstream v1.50 OUI 28A331 | SYNTHETIC; MAC only; no device authentication",
+    "expected": "NONE",
+    "description": "AirLink upstream v1.50 OUI 28A331 | removed from AXON in SquachWatch v1.51 (#167); SYNTHETIC; MAC only; no device authentication",
     "code": 6,
     "text": "SQE-150-28A331"
   },
@@ -2307,8 +2307,8 @@
     "id": "V150-OUI-AXON-50139D",
     "carrier": "WIFI",
     "kind": "WifiAp",
-    "expected": "AXON",
-    "description": "AirLink upstream v1.50 OUI 50139D | SYNTHETIC; MAC only; no device authentication",
+    "expected": "NONE",
+    "description": "AirLink upstream v1.50 OUI 50139D | removed from AXON in SquachWatch v1.51 (#167); SYNTHETIC; MAC only; no device authentication",
     "code": 6,
     "text": "SQE-150-50139D"
   },
@@ -2316,8 +2316,8 @@
     "id": "V150-OUI-AXON-64CE6E",
     "carrier": "WIFI",
     "kind": "WifiAp",
-    "expected": "AXON",
-    "description": "AirLink upstream v1.50 OUI 64CE6E | SYNTHETIC; MAC only; no device authentication",
+    "expected": "NONE",
+    "description": "AirLink upstream v1.50 OUI 64CE6E | removed from AXON in SquachWatch v1.51 (#167); SYNTHETIC; MAC only; no device authentication",
     "code": 6,
     "text": "SQE-150-64CE6E"
   },
@@ -2325,8 +2325,8 @@
     "id": "V150-OUI-AXON-84DB2F",
     "carrier": "WIFI",
     "kind": "WifiAp",
-    "expected": "AXON",
-    "description": "AirLink upstream v1.50 OUI 84DB2F | SYNTHETIC; MAC only; no device authentication",
+    "expected": "NONE",
+    "description": "AirLink upstream v1.50 OUI 84DB2F | removed from AXON in SquachWatch v1.51 (#167); SYNTHETIC; MAC only; no device authentication",
     "code": 6,
     "text": "SQE-150-84DB2F"
   },
@@ -2334,8 +2334,8 @@
     "id": "V150-OUI-AXON-CC934A",
     "carrier": "WIFI",
     "kind": "WifiAp",
-    "expected": "AXON",
-    "description": "AirLink upstream v1.50 OUI CC934A | SYNTHETIC; MAC only; no device authentication",
+    "expected": "NONE",
+    "description": "AirLink upstream v1.50 OUI CC934A | removed from AXON in SquachWatch v1.51 (#167); SYNTHETIC; MAC only; no device authentication",
     "code": 6,
     "text": "SQE-150-CC934A"
   },
@@ -3319,5 +3319,275 @@
     "description": "Fork-only exact Bluetooth serial-module name SPP-C; BLE name test, not Bluetooth Classic discovery",
     "code": 0,
     "text": "SPP-C"
+  },
+  {
+    "id": "BLE-FLOCK-FSHEX",
+    "carrier": "BLE",
+    "kind": "BleName",
+    "expected": "FLOCK",
+    "description": "Flock accessory FS- + hex serial name (all-cameras-are-beacons); BLE name match, synthetic",
+    "code": 0,
+    "text": "FS-BEC46A"
+  },
+  {
+    "id": "BLE-FLOCK-NEG-FSROOM",
+    "carrier": "BLE",
+    "kind": "BleName",
+    "expected": "NONE",
+    "description": "Negative: FS- followed by non-hex text must NOT match the Flock FS- serial rule",
+    "code": 0,
+    "text": "FS-Living Room"
+  },
+  {
+    "id": "BLE-AXON-GAP-GRAYKEY",
+    "carrier": "BLE",
+    "kind": "BleName",
+    "expected": "NONE",
+    "description": "GrayKey forensic unit name GrayKey-X (Flock-You-Android name guess); stock does not match",
+    "code": 0,
+    "text": "GrayKey-X"
+  },
+  {
+    "id": "BLE-FLOCK-NEG-BARE11",
+    "carrier": "BLE",
+    "kind": "BleName",
+    "expected": "NONE",
+    "description": "Negative: an 11-digit name must NOT match the bare 10-digit Penguin serial rule",
+    "code": 0,
+    "text": "12704502331"
+  },
+  {
+    "id": "BLE-AXON-BODYWORN",
+    "carrier": "BLE",
+    "kind": "BleName",
+    "expected": "AXON",
+    "description": "Utility Inc BodyWorn activation-remote name (nite-oui field capture); stock matches AXON",
+    "code": 0,
+    "text": "BodyWorn-A1"
+  },
+  {
+    "id": "BLE-FLOCK-GATT128",
+    "carrier": "BLE",
+    "kind": "BleUuid",
+    "expected": "FLOCK",
+    "description": "Flock accessory 128-bit GATT service e8ccbb38-9532-46a8-9fe5-1814df172e6f; synthetic advertisement",
+    "code": 0,
+    "text": null
+  },
+  {
+    "id": "BLE-TILE-SVCDATA",
+    "carrier": "BLE",
+    "kind": "BleUuid",
+    "expected": "TILE",
+    "description": "Tile tracker advertised as service DATA (AD 0x16) UUID FEED, the transport most trackers use",
+    "code": 65261,
+    "text": null
+  },
+  {
+    "id": "BLE-GOOGLE-SVCDATA",
+    "carrier": "BLE",
+    "kind": "BleUuid",
+    "expected": "GOOGLE_TAG",
+    "description": "Google/DULT tracker service DATA UUID FCB2; service-data transport, not a UUID list",
+    "code": 64690,
+    "text": null
+  },
+  {
+    "id": "BLE-SAMSUNG-SVCDATA",
+    "carrier": "BLE",
+    "kind": "BleUuid",
+    "expected": "SAMSUNG_TAG",
+    "description": "Samsung SmartTag service DATA UUID FD5A; service-data transport",
+    "code": 64858,
+    "text": null
+  },
+  {
+    "id": "BLE-RAVEN-NEG-3101",
+    "carrier": "BLE",
+    "kind": "BleUuid",
+    "expected": "NONE",
+    "description": "Negative: in-between UUID 3101 must NOT match the round Raven services (upstream #41)",
+    "code": 12545,
+    "text": null
+  },
+  {
+    "id": "WIFI-FLOCK-GAP-TESTFLCK",
+    "carrier": "WIFI",
+    "kind": "WifiAp",
+    "expected": "NONE",
+    "description": "Flock dev SSID test_flck (CVE-2025-59409); flock-you flags it, stock SquachWatch does not",
+    "code": 6,
+    "text": "test_flck"
+  },
+  {
+    "id": "WIFI-FLOCK-GAP-040D84",
+    "carrier": "WIFI",
+    "kind": "WifiAp",
+    "expected": "NONE",
+    "description": "Flock battery-pack prefix 04:0D:84 (flock-you); not in stock table -> NONE",
+    "code": 6,
+    "text": "SQE-EXT-040D84"
+  },
+  {
+    "id": "WIFI-FLOCK-GAP-F082C0",
+    "carrier": "WIFI",
+    "kind": "WifiAp",
+    "expected": "NONE",
+    "description": "Flock battery-pack prefix F0:82:C0 (flock-you); not in stock table -> NONE",
+    "code": 6,
+    "text": "SQE-EXT-F082C0"
+  },
+  {
+    "id": "WIFI-FLOCK-GAP-1C34F1",
+    "carrier": "WIFI",
+    "kind": "WifiAp",
+    "expected": "NONE",
+    "description": "Flock battery-pack prefix 1C:34:F1 (flock-you); not in stock table -> NONE",
+    "code": 6,
+    "text": "SQE-EXT-1C34F1"
+  },
+  {
+    "id": "WIFI-FLOCK-GAP-385B44",
+    "carrier": "WIFI",
+    "kind": "WifiAp",
+    "expected": "NONE",
+    "description": "Flock battery-pack prefix 38:5B:44 (flock-you); not in stock table -> NONE",
+    "code": 6,
+    "text": "SQE-EXT-385B44"
+  },
+  {
+    "id": "WIFI-FLOCK-GAP-943469",
+    "carrier": "WIFI",
+    "kind": "WifiAp",
+    "expected": "NONE",
+    "description": "Flock battery-pack prefix 94:34:69 (flock-you); not in stock table -> NONE",
+    "code": 6,
+    "text": "SQE-EXT-943469"
+  },
+  {
+    "id": "WIFI-FLOCK-GAP-B4E3F9",
+    "carrier": "WIFI",
+    "kind": "WifiAp",
+    "expected": "NONE",
+    "description": "Flock battery-pack prefix B4:E3:F9 (flock-you); not in stock table -> NONE",
+    "code": 6,
+    "text": "SQE-EXT-B4E3F9"
+  },
+  {
+    "id": "WIFI-FLOCK-GAP-F8A2D6",
+    "carrier": "WIFI",
+    "kind": "WifiAp",
+    "expected": "NONE",
+    "description": "Flock contract-mfr prefix F8:A2:D6 (flock-you-wifi-recon); not in stock table -> NONE",
+    "code": 6,
+    "text": "SQE-EXT-F8A2D6"
+  },
+  {
+    "id": "BLE-FLOCK-GAP-DFUTARG",
+    "carrier": "BLE",
+    "kind": "BleName",
+    "expected": "NONE",
+    "description": "Penguin battery mid-DFU name DfuTarg (flock-you); stock SquachWatch does not match it",
+    "code": 0,
+    "text": "DfuTarg"
+  },
+  {
+    "id": "BLE-FLOCK-GAP-NORDICDFU",
+    "carrier": "BLE",
+    "kind": "BleUuid",
+    "expected": "NONE",
+    "description": "Nordic legacy DFU 128-bit service 00001530-1212-efde-1523-785feabcd123; flock-you flags, stock does not",
+    "code": 0,
+    "text": null
+  },
+  {
+    "id": "BLE-TRACK-GAP-PEBBLEBEE",
+    "carrier": "BLE",
+    "kind": "BleUuid",
+    "expected": "NONE",
+    "description": "Pebblebee tracker service UUID FA25 (AirGuard); not in stock table -> NONE",
+    "code": 64037,
+    "text": null
+  },
+  {
+    "id": "BLE-SAMSUNG-GAP-FMM",
+    "carrier": "BLE",
+    "kind": "BleUuid",
+    "expected": "NONE",
+    "description": "Samsung Find My Mobile service UUID FD69 (AirGuard); not in stock table -> NONE",
+    "code": 64873,
+    "text": null
+  },
+  {
+    "id": "BLE-AXON-GAP-WATCHGUARD",
+    "carrier": "BLE",
+    "kind": "BleName",
+    "expected": "NONE",
+    "description": "LE in-car video name WatchGuard-4RE (Flock-You-Android name guess); stock does not match",
+    "code": 0,
+    "text": "WatchGuard-4RE"
+  },
+  {
+    "id": "BLE-AXON-GAP-MOTOAPX",
+    "carrier": "BLE",
+    "kind": "BleName",
+    "expected": "NONE",
+    "description": "Motorola APX radio name APX8000 (Flock-You-Android name guess); stock does not match",
+    "code": 0,
+    "text": "APX8000"
+  },
+  {
+    "id": "BLE-AXON-GAP-WHELEN",
+    "carrier": "BLE",
+    "kind": "BleName",
+    "expected": "NONE",
+    "description": "Whelen lightbar name Whelen-CORE (Flock-You-Android name guess); stock does not match",
+    "code": 0,
+    "text": "Whelen-CORE"
+  },
+  {
+    "id": "WIFI-FLOCK-PROBE-B41E52",
+    "carrier": "WIFI",
+    "kind": "WifiRaw",
+    "expected": "FLOCK",
+    "description": "Flock OUI B4:1E:52 PROBE REQUEST (how real cameras appear on air); addr2 vendor match, synthetic suffix",
+    "code": 6,
+    "text": null
+  },
+  {
+    "id": "WIFI-FLOCK-PROBE-00037F",
+    "carrier": "WIFI",
+    "kind": "WifiRaw",
+    "expected": "FLOCK",
+    "description": "Flock camera QCA9377 default prefix 00:03:7F PROBE REQUEST; addr2 vendor match, synthetic suffix",
+    "code": 6,
+    "text": null
+  },
+  {
+    "id": "WIFI-HACKER-PWNAGOTCHI",
+    "carrier": "WIFI",
+    "kind": "WifiRaw",
+    "expected": "HACKER",
+    "description": "Pwnagotchi beacon carrying pwnd_tot + name JSON; HACKER by its beacon tell, synthetic identity",
+    "code": 6,
+    "text": "SQE-PWN"
+  },
+  {
+    "id": "WIFI-HACKER-EVILTWIN",
+    "carrier": "WIFI",
+    "kind": "WifiRaw",
+    "expected": "EVILTWIN",
+    "description": "Evil-twin beacon pair: one SSID, two synthetic vendor BSSIDs, open vs Privacy-set",
+    "code": 6,
+    "text": "SQE-EVILTWIN"
+  },
+  {
+    "id": "WIFI-HACKER-DEAUTH",
+    "carrier": "WIFI",
+    "kind": "WifiRaw",
+    "expected": "DEAUTH",
+    "description": "Bounded broadcast deauth/disassoc burst from the synthetic test MAC; validates the deauth-flood recogniser",
+    "code": 6,
+    "text": null
   }
 ]

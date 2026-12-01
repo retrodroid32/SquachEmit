@@ -14,6 +14,8 @@
 #include "squach_v150_oui_lab.h"
 #include "squach_v150_oui_extended.h"
 #include "squach_fork_oui_lab.h"
+#include "squach_ext_oui_lab.h"
+#include "sqe_raw_wifi.h"
 #include "sqe_build_info.h"
 #include "scenario_display.h"
 #include "sqe_serial_util.h"
@@ -141,7 +143,8 @@ static bool deriveIdentity(const Scenario* s, bool wifi, uint8_t out[6]) {
         wifi ? SquachIdentity::Radio::Wifi : SquachIdentity::Radio::Ble, out);
   const bool vendorPrefix = wifi && (SquachDjiOuiLab::find(s->id) ||
       SquachUavVendorLab::find(s->id) || SquachV150OuiLab::find(s->id) ||
-      SquachV150OuiExtended::find(s->id) || SquachForkOuiLab::find(s->id));
+      SquachV150OuiExtended::find(s->id) || SquachForkOuiLab::find(s->id) ||
+      SquachExtOuiLab::find(s->id));
   if (vendorPrefix) SquachIdentity::vendorSuffix(efuse, out);
   // The 37 original UAS OUI, 22 v1.50 and 10 fork-only fixtures
   // use source-pinned vendor prefixes; other cases remain LAA/static random.
@@ -160,6 +163,9 @@ static bool deriveIdentity(const Scenario* s, bool wifi, uint8_t out[6]) {
   }
   if (wifi && SquachForkOuiLab::find(s->id)) {
     if (!SquachForkOuiLab::apply(s->id,out)) return false;
+  }
+  if (wifi && SquachExtOuiLab::find(s->id)) {
+    if (!SquachExtOuiLab::apply(s->id,out)) return false;
   }
   SquachIdentity::text(out, g_address);
   return true;
@@ -378,6 +384,108 @@ static bool startWifiRemote(const Scenario* s) {
   return g_wifiVendorIE;
 }
 
+// ===================== Raw 802.11 management frames =====================
+// Detector-validation fixtures only (see include/sqe_raw_wifi.h): probe
+// requests, a pwnagotchi beacon, an evil-twin beacon pair and a bounded
+// broadcast deauth/disassoc burst. Every frame's transmitter (addr2) is this
+// board's synthetic test MAC; deauth targets broadcast (the least-targeted
+// form); rates are low and fixed; nothing runs except on an explicit RUN.
+#if defined(ARDUINO_ARCH_ESP32)
+// esp_wifi_80211_tx() enforces that addr2 equals the interface MAC unless
+// this sanity hook is overridden. Required to transmit frames whose source
+// is our synthetic test identity rather than the hardware MAC.
+extern "C" int ieee80211_raw_frame_sanity_check(int32_t, int32_t, int32_t) {
+  return 0;
+}
+#endif
+
+static bool g_rawReady = false;      // WiFi is up in raw-TX mode
+static uint32_t g_rawLastTx = 0;     // last raw frame time
+static uint16_t g_rawSeq = 0;        // 802.11 sequence number
+static uint8_t g_rawToggle = 0;      // evil-twin / deauth-disassoc alternation
+static uint8_t g_rawSrc[6] = {};     // synthetic transmitter (addr2)
+static uint8_t g_rawBssid2[6] = {};  // evil-twin second vendor BSSID
+
+static void rawTxOne(const uint8_t* frame, size_t len) {
+#if defined(ARDUINO_ARCH_ESP32)
+  if (len) esp_wifi_80211_tx(WIFI_IF_STA, frame, len, false);
+#else
+  (void)frame; (void)len;
+#endif
+}
+
+static bool startWifiRaw(const Scenario* s) {
+  const uint8_t channel = s->code ? static_cast<uint8_t>(s->code) : 6;
+  if (channel < 1 || channel > 11) { wifiFailure("CHANNEL",ESP_ERR_INVALID_ARG); return false; }
+  // Derive the synthetic transmitter identity (probe cases apply the Flock
+  // vendor prefix here; the rest stay locally-administered/synthetic).
+  if (!deriveIdentity(s, true, g_rawSrc)) { wifiFailure("RAW_IDENTITY"); return false; }
+  // A second, different-vendor synthetic BSSID for the evil-twin pair.
+  g_rawBssid2[0] = 0x06;                       // locally administered, other vendor
+  g_rawBssid2[1] = (uint8_t)(g_rawSrc[1] ^ 0x55);
+  g_rawBssid2[2] = (uint8_t)(g_rawSrc[2] ^ 0xAA);
+  g_rawBssid2[3] = g_rawSrc[3]; g_rawBssid2[4] = g_rawSrc[4]; g_rawBssid2[5] = g_rawSrc[5];
+#if defined(ARDUINO_ARCH_ESP32)
+  WiFi.mode(WIFI_STA);
+  if (esp_wifi_start() != ESP_OK) { wifiFailure("RAW_WIFI_START"); WiFi.mode(WIFI_OFF); return false; }
+  esp_wifi_set_promiscuous(true);              // allow management-frame TX
+  if (esp_wifi_set_channel(channel, WIFI_SECOND_CHAN_NONE) != ESP_OK) {
+    wifiFailure("RAW_CHANNEL"); esp_wifi_set_promiscuous(false); WiFi.mode(WIFI_OFF); return false;
+  }
+#endif
+  g_rawReady = true;
+  g_rawSeq = 0; g_rawToggle = 0; g_rawLastTx = 0;
+  SquachIdentity::text(g_rawSrc, g_address);
+  return true;
+}
+
+// One cadence step for the active raw case. Low, fixed rates: a deauth burst
+// here is ~8 frames/s (real tools send hundreds); the detector trips on 6
+// broadcast frames in 3 s, so this validates it with margin, not disruption.
+static void serviceRawWifi(const Scenario* s) {
+  if (!g_rawReady || !s) return;
+  const uint32_t now = millis();
+  const bool deauth = scenarioIs(s, "WIFI-HACKER-DEAUTH");
+  const uint32_t interval = deauth ? 250u : 200u;
+  if (g_rawLastTx && now - g_rawLastTx < interval) return;
+  g_rawLastTx = now;
+  uint8_t frame[160];
+  const uint8_t channel = s->code ? static_cast<uint8_t>(s->code) : 6;
+  if (deauth) {
+    // Two broadcast frames per step (~8/s): alternate deauth and disassoc,
+    // which the same tools send and the receiver counts together.
+    for (int i = 0; i < 2; ++i) {
+      size_t n = (g_rawToggle & 1)
+        ? SqeRawWifi::buildDisassoc(frame, sizeof(frame), g_rawSrc, SqeRawWifi::broadcast(), 7, g_rawSeq++)
+        : SqeRawWifi::buildDeauth(frame, sizeof(frame), g_rawSrc, SqeRawWifi::broadcast(), 7, g_rawSeq++);
+      rawTxOne(frame, n);
+      ++g_rawToggle;
+    }
+  } else if (scenarioIs(s, "WIFI-HACKER-PWNAGOTCHI")) {
+    // Beacon whose IEs carry the pwnd_tot + "name" JSON the receiver scans for.
+    static const char kJson[] = "{\"name\":\"SQE-PWN-LAB\",\"pwnd_tot\":0,\"pwnd_run\":0}";
+    uint8_t vie[64];
+    const size_t vlen = SqeRawWifi::buildVendorIe(vie, sizeof(vie),
+        (const uint8_t*)kJson, sizeof(kJson) - 1);
+    const size_t n = SqeRawWifi::buildBeacon(frame, sizeof(frame), g_rawSrc,
+        s->text ? s->text : "SQE-PWN", false, vie, vlen, g_rawSeq++, channel);
+    rawTxOne(frame, n);
+  } else if (scenarioIs(s, "WIFI-HACKER-EVILTWIN")) {
+    // Same SSID from two different-vendor BSSIDs: one Privacy-set, one open.
+    const bool enc = (g_rawToggle & 1) == 0;
+    const uint8_t* bss = enc ? g_rawSrc : g_rawBssid2;
+    const size_t n = SqeRawWifi::buildBeacon(frame, sizeof(frame), bss,
+        s->text ? s->text : "SQE-EVILTWIN", enc, nullptr, 0, g_rawSeq++, channel);
+    rawTxOne(frame, n);
+    ++g_rawToggle;
+  } else {
+    // Probe request from the (Flock-prefixed) synthetic transmitter.
+    const size_t n = SqeRawWifi::buildProbeReq(frame, sizeof(frame), g_rawSrc,
+        s->text, g_rawSeq++);
+    rawTxOne(frame, n);
+  }
+}
+
 static bool advertiseBle(const Scenario* s) {
   if (!beginBle()) return false;
   g_adv->stop();
@@ -401,7 +509,23 @@ static bool advertiseBle(const Scenario* s) {
         const uint8_t value[]={ (uint8_t)(!strcmp(s->id,"V150-BLE-GOOGLE-FMDN40")?0x40:0x41),
                                  0x53,0x51,0x45 };
         ok=data.setServiceData(NimBLEUUID((uint16_t)0xFEAA),value,sizeof(value));
-      }else ok = data.setCompleteServices(NimBLEUUID(s->code));
+      } else if (!strcmp(s->id,"BLE-FLOCK-GATT128")) {
+        // Flock accessory 128-bit GATT service, advertised as a full UUID.
+        ok=data.setCompleteServices(
+            NimBLEUUID("e8ccbb38-9532-46a8-9fe5-1814df172e6f"));
+      } else if (!strcmp(s->id,"BLE-FLOCK-GAP-NORDICDFU")) {
+        // Nordic legacy DFU service (Penguin battery mid-update). Stock does
+        // not key on it; flock-you does.
+        ok=data.setCompleteServices(
+            NimBLEUUID("00001530-1212-efde-1523-785feabcd123"));
+      } else if (!strcmp(s->id,"BLE-TILE-SVCDATA") ||
+                 !strcmp(s->id,"BLE-GOOGLE-SVCDATA") ||
+                 !strcmp(s->id,"BLE-SAMSUNG-SVCDATA")) {
+        // Tracker ID carried as service DATA (AD 0x16): the transport real
+        // trackers use, a different receiver path than a service-UUID list.
+        const uint8_t value[]={0x53,0x51,0x45};  // "SQE" placeholder payload
+        ok=data.setServiceData(NimBLEUUID(s->code),value,sizeof(value));
+      } else ok = data.setCompleteServices(NimBLEUUID(s->code));
       break;
     case Kind::BleName:
       ok = data.setName(s->text);
@@ -470,6 +594,12 @@ static bool advertiseBle(const Scenario* s) {
 
 static void stopTx() {
   if (g_adv && g_bleInit) g_adv->stop();
+  if (g_rawReady) {
+#if defined(ARDUINO_ARCH_ESP32)
+    esp_wifi_set_promiscuous(false);
+#endif
+    g_rawReady = false;
+  }
   if (g_wifiVendorIE) {
     esp_wifi_set_vendor_ie(false, WIFI_VND_IE_TYPE_BEACON,
                            WIFI_VND_IE_ID_0, nullptr);
@@ -588,7 +718,8 @@ static bool isOuiOnly(const Scenario* s) {
                SquachUavVendorLab::find(s->id)!=nullptr ||
                SquachV150OuiLab::find(s->id)!=nullptr ||
                SquachForkOuiLab::find(s->id)!=nullptr ||
-               SquachV150OuiExtended::find(s->id)!=nullptr);
+               SquachV150OuiExtended::find(s->id)!=nullptr ||
+               SquachExtOuiLab::find(s->id)!=nullptr);
 }
 // CYD 3.2 time selection controls touchscreen RUN and every SUITE case.
 // Other boards keep their existing 12-second default.
@@ -645,6 +776,8 @@ static bool startScenario(const Scenario* s, uint32_t duration = kDefaultMs) {
         delay(120);
       }
     }
+  } else if (s->kind == Kind::WifiRaw) {
+    ok = startWifiRaw(s);
   } else {
     ok = advertiseBle(s);
   }
@@ -672,6 +805,8 @@ static bool startScenario(const Scenario* s, uint32_t duration = kDefaultMs) {
   Serial.printf("IDENTITY,%s,%s\n", s->id, g_address);
   if (s->kind == Kind::WifiAp || s->kind == Kind::WifiRemoteId)
     Serial.printf("RADIO,CHANNEL,%u\n", s->code ? (unsigned)s->code : 1u);
+  if (s->kind == Kind::WifiRaw)
+    Serial.printf("RADIO,CHANNEL,%u\n", s->code ? (unsigned)s->code : 6u);
   return true;
 }
 
@@ -979,6 +1114,7 @@ void loop() {
     }
   }
   const uint32_t now = millis();
+  if (g_active && g_active->kind == Kind::WifiRaw) serviceRawWifi(g_active);
   if (g_active && g_active->kind == Kind::BleRemoteId && now - g_lastRotation >= kRemoteRotationMs) {
     const uint8_t parts = scenarioIs(g_active, "BLE-DRONE") ? 3 :
                           scenarioIs(g_active, "RID-NO-OPERATOR") ? 2 : 4;

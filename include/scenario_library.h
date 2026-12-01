@@ -69,6 +69,7 @@ inline DeviceCategory deviceCategory(const Scenario& s) {
   if(startsWith(id,"BLE-IBEACON") ||
      strcmp(id,"BLE-NEG-IBEACON-SHORT")==0) return DeviceCategory::IBeacon;
   if(startsWith(id,"BLE-AIRTAG") || startsWith(id,"BLE-TILE") ||
+     startsWith(id,"BLE-TRACK") ||
      startsWith(id,"BLE-SAMSUNG") || startsWith(id,"BLE-GOOGLE") ||
      strcmp(id,"BLE-NEG-APPLE")==0) return DeviceCategory::Trackers;
   return DeviceCategory::General;  // only unassigned/generic control cases

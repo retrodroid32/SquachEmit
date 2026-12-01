@@ -37,10 +37,10 @@ function resolveResource(urlPath,roots){
   if(name==='/workbench/' || name==='/workbench/index.html')
     return {file:path.join(roots.workbench,'index.html'),html:true};
   // Same catalog the public Pages Workbench serves as cases.json
-  // (tools/build_installer_site.py): the reviewed 369-case superset of
+  // (tools/build_installer_site.py): the reviewed 399-case superset of
   // the stable 362-case firmware manifest.
   if(name==='/workbench/cases.json')
-    return {file:path.join(roots.workbench,'catalog-369.json')};
+    return {file:path.join(roots.workbench,'catalog-399.json')};
   if(name==='/workbench/fork_expectations.json')
     return {file:path.join(roots.workbench,'fork_expectations.json')};
   if(/^\/workbench\/(?:app|core|runner-v2)\.js$/.test(name) ||

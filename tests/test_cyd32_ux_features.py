@@ -52,7 +52,7 @@ int main(){
   assert(screen==Screen::SuiteConfirm);
   show(Screen::SuiteConfirm);
   { std::string t=drawn();char want[40];snprintf(want,sizeof want,"RUN ALL %u CASES?",(unsigned)kScenarioCount);
-    assert(has(t,want));assert(has(t,"ABOUT 89 MIN"));assert(has(t,"CANCEL"));assert(has(t,"START")); }
+    assert(has(t,want));assert(has(t,"ABOUT 96 MIN"));assert(has(t,"CANCEL"));assert(has(t,"START")); }
   assert(tap(50,225)==Cyd32UiAction::None);assert(screen==Screen::Home);
   assert(tap(265,225)==Cyd32UiAction::None);
   assert(tap(265,225)==Cyd32UiAction::Suite);

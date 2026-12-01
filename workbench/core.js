@@ -392,7 +392,10 @@
           id.slice('BLE-HACKER-'.length));
     } else if(id.startsWith('WIFI-HACKER-')) {
       device=id.startsWith('WIFI-HACKER-PAGER')?'Wi-Fi Pineapple Pager':
-        id==='WIFI-HACKER-PINE'?'Wi-Fi Pineapple':'ESP Deauther';
+        id==='WIFI-HACKER-PINE'?'Wi-Fi Pineapple':
+        id==='WIFI-HACKER-PWNAGOTCHI'?'Pwnagotchi':
+        id==='WIFI-HACKER-EVILTWIN'?'Evil Twin AP':
+        id==='WIFI-HACKER-DEAUTH'?'Deauth Burst':'ESP Deauther';
       method=desc;
     } else if(id.startsWith('BLE-FLOCK-')) {
       device='Flock Safety';method=desc;
@@ -411,6 +414,8 @@
       device='Samsung SmartTag';method=desc;
     } else if(id.startsWith('BLE-TILE')) {
       device='Tile tracker';method=desc;
+    } else if(id.startsWith('BLE-TRACK')) {
+      device='Pebblebee tracker';method=desc;
     } else if(id.startsWith('BLE-GOOGLE')) {
       device='Google Find My tracker';method='generic Eddystone UUID (negative control; NOT a tracker)';
     } else if(id.startsWith('BLE-IBEACON')) {
@@ -551,7 +556,7 @@
     if(/^BLE-SKIM|^FORK-BLE-SKIM-|^BLE-NEG-JDY16-EXTRA$/.test(id))return CAT.SERIAL;
     if(/^BLE-HACKER|^WIFI-HACKER|^BLE-NEG-FLIP-MFG$|^WIFI-NEG-PAGER-/.test(id))return CAT.HACKER;
     if(/^BLE-IBEACON|^BLE-NEG-IBEACON-SHORT$/.test(id))return CAT.IBEACON;
-    if(/^BLE-AIRTAG|^BLE-TILE|^BLE-SAMSUNG|^BLE-GOOGLE|^BLE-NEG-APPLE$/.test(id))return CAT.TRACKERS;
+    if(/^BLE-AIRTAG|^BLE-TILE|^BLE-TRACK|^BLE-SAMSUNG|^BLE-GOOGLE|^BLE-NEG-APPLE$/.test(id))return CAT.TRACKERS;
     return CAT.GENERAL;
   }
   function batchPlan(all,scope) {

@@ -23,14 +23,14 @@ class MainlineVersionTests(unittest.TestCase):
 
     def test_installer_profile_names_the_mainline_version(self):
         p = json.loads((ROOT/'tools/active_firmware_profile.json').read_text())
-        self.assertEqual(p['scenario_count'], 369)
-        self.assertEqual(len(json.loads((ROOT/'tests/cases.json').read_text())), 369)
+        self.assertEqual(p['scenario_count'], 399)
+        self.assertEqual(len(json.loads((ROOT/'tests/cases.json').read_text())), 399)
         self.assertEqual(set(p['builds']), {'cyd32-st7798', 'c5-waveshare-28', 's3-devkit'})
         for board, record in p['builds'].items():
             with self.subTest(board=board):
                 self.assertIn(MAINLINE, record['title'])
                 self.assertIn(MAINLINE, record['version'])
-                self.assertIn('369', record['summary'])
+                self.assertIn('399', record['summary'])
                 self.assertIn('SHA-256', record['summary'])
 
 

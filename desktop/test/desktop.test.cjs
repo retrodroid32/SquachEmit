@@ -20,10 +20,10 @@ test('Windows application is a standalone NSIS and portable EXE bundle',()=>{
   assert.match(p.scripts['dist:win'],/--win nsis portable --x64/);
   assert.equal(p.build.asar,true);
   assert.ok(p.build.extraResources.some(x=>x.from==='../workbench'));
-  // The packaged Workbench ships the same 369-case catalog and fork
-  // profile as Pages; main.cjs serves catalog-369.json as cases.json.
+  // The packaged Workbench ships the same 399-case catalog and fork
+  // profile as Pages; main.cjs serves catalog-399.json as cases.json.
   assert.ok(!p.build.extraResources.some(x=>x.to==='workbench/cases.json'));
-  for(const f of ['catalog-369.json','fork_expectations.json','runner-v2.js'])
+  for(const f of ['catalog-399.json','fork_expectations.json','runner-v2.js'])
     assert.ok(fs.existsSync(path.join(__dirname,'..','..','workbench',f)),f);
   assert.ok(p.build.extraResources.some(x=>x.to==='desktop-panel'));
   assert.ok(p.build.files.includes('main.cjs'));
@@ -46,11 +46,11 @@ test('desktop is local only with restricted renderer and USB chooser',()=>{
 });
 test('every firmware and Workbench case name is compatible with the Workbench',()=>{
   const stable=JSON.parse(read('tests/cases.json'));
-  const served=JSON.parse(read('workbench/catalog-369.json'));
+  const served=JSON.parse(read('workbench/catalog-399.json'));
   const profile=JSON.parse(read('tools/active_firmware_profile.json'));
   const core=require('../../workbench/core.js');
   assert.equal(stable.length,profile.scenario_count);
-  assert.equal(served.length,369); // workbench/app.js loadCases() contract
+  assert.equal(served.length,399); // workbench/app.js loadCases() contract
   const servedIds=new Set(served.map(c=>c.id));
   for(const c of stable)assert.ok(servedIds.has(c.id),'Workbench catalog lacks '+c.id);
   for(const c of served){
@@ -139,6 +139,6 @@ test('desktop server resolves every file the Workbench page and app.js load',()=
     assert.ok(fs.existsSync(r.file),'missing on disk: '+u+' -> '+r.file);
   }
   const cases=JSON.parse(fs.readFileSync(ctx.resolveResource('/workbench/cases.json',roots).file,'utf8'));
-  assert.equal(cases.length,369);
+  assert.equal(cases.length,399);
   assert.equal(ctx.resolveResource('/workbench/../../etc/passwd',roots),null);
 });

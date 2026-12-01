@@ -8,10 +8,10 @@ const catalog={
   'BLE-NEG-DRONE-UUID':{id:'BLE-NEG-DRONE-UUID',expected:'NONE'},
   'OUI-DJI-04A85A':{id:'OUI-DJI-04A85A',expected:'DRONE'}
 };
-// Every one of the LAB R14.39 firmware's 369 reviewed signal IDs must have a descriptive
+// Every one of the LAB R14.39 firmware's 399 reviewed signal IDs must have a descriptive
 // device-first label, including vendor-OUI and negative-control fixtures.
-const allCases=JSON.parse(fs.readFileSync('workbench/catalog-369.json','utf8'));
-assert.equal(allCases.length,369);
+const allCases=JSON.parse(fs.readFileSync('workbench/catalog-399.json','utf8'));
+assert.equal(allCases.length,399);
 const names=new Map();
 for(const c of allCases){
   const name=core.signalName(c);
@@ -30,7 +30,7 @@ assert.throws(()=>core.signalName({id:'BLE-UNKNOWN-NEW',description:'x'}),/No de
 // Manual scenario browsing must sort by visible device name (not case ID),
  // and search by human-readable name, exact ID, description and receiver label.
 const alphabetic=core.searchCases(allCases,'');
-assert.equal(alphabetic.length,369,'alphabetical browsing must retain all RF cases');
+assert.equal(alphabetic.length,399,'alphabetical browsing must retain all RF cases');
 for(let i=1;i<alphabetic.length;i++){
   const left=core.signalName(alphabetic[i-1]),right=core.signalName(alphabetic[i]);
   assert.ok(left.localeCompare(right)<=0,'out-of-order scenario: '+left+' / '+right);
@@ -47,12 +47,12 @@ assert.ok(core.searchCases(allCases,'SKIMMER').length>0,
   'search must match expected receiver category');
 assert.equal(core.searchCases(allCases,'no-such-squachemit-case').length,0,
   'unknown query must not fabricate a matching scenario');
-assert.equal(allCases.length,369,'search must not mutate source catalog');
+assert.equal(allCases.length,399,'search must not mutate source catalog');
 const forkProfile=JSON.parse(fs.readFileSync('workbench/fork_expectations.json','utf8'));
 const upstreamCases=core.receiverCatalog(allCases,'upstream',forkProfile);
 const forkCases=core.receiverCatalog(allCases,'fork',forkProfile);
-assert.equal(upstreamCases.length,369);
-assert.equal(forkCases.length,369);
+assert.equal(upstreamCases.length,399);
+assert.equal(forkCases.length,399);
 assert.equal(Object.keys(forkProfile.overrides).length,19);
 const upstreamById=Object.fromEntries(upstreamCases.map(x=>[x.id,x]));
 const forkById=Object.fromEntries(forkCases.map(x=>[x.id,x]));
@@ -72,10 +72,10 @@ const receiverTrial={id:'FORK-BLE-SKIM-BT04',emission:'ok',window:'complete',
 assert.equal(core.status(receiverTrial,forkById),'TP');
 assert.equal(core.status(receiverTrial,upstreamById),'FP');
 const fullPlan=core.batchPlan(allCases,'all');
-assert.equal(fullPlan.length,369);
-assert.equal(core.batchPlan(allCases,'BLE').length,116);
-assert.equal(core.batchPlan(allCases,'WIFI').length,253);
-assert.equal(new Set(fullPlan.map(x=>x.id)).size,369);
+assert.equal(fullPlan.length,399);
+assert.equal(core.batchPlan(allCases,'BLE').length,133);
+assert.equal(core.batchPlan(allCases,'WIFI').length,266);
+assert.equal(new Set(fullPlan.map(x=>x.id)).size,399);
 assert.deepEqual(fullPlan.map(x=>x.id),core.batchPlan(allCases,'all').map(x=>x.id));
 assert.throws(()=>core.batchPlan(allCases,'unknown'),/scope/);
 const retestRows=[
@@ -85,7 +85,7 @@ const retestRows=[
   {id:fullPlan[3].id,emission:'pending',window:'',observed:''}
 ];
 const needsReceiver=core.receiverRetestPlan(allCases,retestRows);
-assert.equal(needsReceiver.length,368);
+assert.equal(needsReceiver.length,398);
 const sameHardware={receiver:'FREENOVE-S3-3.5',receiverSha:'a'.repeat(40),emitterSha:'b'.repeat(40)};
 const mixed=[
   {id:fullPlan[0].id,emission:'ok',window:'complete',observed:'DRONE',
@@ -96,7 +96,7 @@ const mixed=[
    receiver:'FREENOVE-S3-3.5',receiver_sha:'f'.repeat(40),emitter_sha:'b'.repeat(40)}
 ];
 const exactReceiver=core.receiverRetestPlan(allCases,mixed,sameHardware);
-assert.equal(exactReceiver.length,368);
+assert.equal(exactReceiver.length,398);
 assert.ok(exactReceiver.some(c=>c.id===fullPlan[0].id),
   'another receiver must not suppress the Freenove retest');
 assert.ok(!exactReceiver.some(c=>c.id===fullPlan[1].id));
@@ -122,13 +122,13 @@ const alreadyTransmitted=[
   {id:fullPlan[2].id,emission:'failed'}
 ];
 const outstanding=core.remainingEmitterPlan(allCases,alreadyTransmitted);
-assert.equal(outstanding.length,368);
+assert.equal(outstanding.length,398);
 assert.ok(!outstanding.some(x=>x.id===fullPlan[0].id));
 assert.ok(outstanding.some(x=>x.id===fullPlan[1].id));
 assert.ok(outstanding.some(x=>x.id===fullPlan[2].id));
 const completed300=fullPlan.slice(0,300).map(x=>({id:x.id,emission:'ok'}));
-assert.equal(core.remainingEmitterPlan(allCases,completed300).length,69,
-  '300 successful transmissions must leave 69 to test, not 68');
+assert.equal(core.remainingEmitterPlan(allCases,completed300).length,99,
+  '300 successful transmissions must leave 99 to test, not 98');
 assert.throws(()=>core.remainingEmitterPlan(allCases,{}),/Invalid trial ledger/);
 const sha='a'.repeat(40);
 const sample={event:'BEGIN',id:'BLE-FLOCK-MFG',expected:'FLOCK',
@@ -450,7 +450,7 @@ const emitOnly=evidenceScenario(incomplete,-1,true);
 assert.equal(emitOnly.advances.length,1,'explicit transmitter-only mode does not retry LOG');
 
 // R14.56: exercise the real log renderer and retention, independently of
-// serial parsing. 369 incoming lines must schedule one view refresh.
+// serial parsing. 399 incoming lines must schedule one view refresh.
 new vm.Script(app);
 const logCode=app.slice(app.indexOf('  var RAW_LOG_LIMIT='),app.indexOf('  function option('));
 function mockLogView(){
@@ -464,12 +464,12 @@ const logCtx={ui:logViews,devices:{emitter:{},receiver:{autoLog:''}},
   desktopEvent(type,data){serialEvents.push(data);},
   setTimeout(fn,ms){logTimers.push({fn,ms});return logTimers.length;}};
 vm.runInNewContext(logCode,logCtx);
-for(let i=0;i<369;i++)logCtx.append('receiver','row '+i+'\n');
-assert.equal(serialEvents.length,369,'all serial events are emitted immediately');
+for(let i=0;i<399;i++)logCtx.append('receiver','row '+i+'\n');
+assert.equal(serialEvents.length,399,'all serial events are emitted immediately');
 assert.equal(logTimers.length,1,'serial burst coalesces to one render');
 assert.equal(logTimers[0].ms,200);
 assert.equal(logViews.recvLog.writes,0);
-assert.match(logCtx.rawText(logCtx.devices.receiver,1000000),/row 368\n$/);
+assert.match(logCtx.rawText(logCtx.devices.receiver,1000000),/row 398\n$/);
 logTimers.shift().fn();
 assert.equal(logViews.recvLog.writes,1);
 logCtx.liveLogsPaused=true;
@@ -523,7 +523,7 @@ assert.equal(ledgerCtx.ui.trialSelect.children.length,1);
 assert.ok(app.includes('!ready||!checkpointAvailable;'),'UI must not repeatedly deserialize localStorage');
 
 const html=fs.readFileSync('workbench/index.html','utf8');
-assert.match(html,/R14\.57 \/ 369/);
+assert.match(html,/R14\.57 \/ 399/);
 assert.match(html,/id="pauseLiveLogs"/);
 assert.match(html,/id="exportRawLogs"/);
 assert.match(html,/id="receiverSha" maxlength="128"/);
@@ -538,12 +538,12 @@ assert.match(html,/id="emitterSha"/);
 assert.match(html,/id="recvConnect"/);
 assert.match(html,/FREENOVE-S3-3\.5/);
 assert.match(html,/id="receiverLibrary"/);
-assert.match(html,/369 cases/);
+assert.match(html,/399 cases/);
 assert.match(html,/Remaining \(not END ok in imported\/current trial ledger\)/);
 assert.match(html,/Retest receiver-unverified/);
 assert.match(app,/fork_expectations\.json/);
 assert.match(app,/FREENOVE-S3-3\.5/);
-assert.match(app,/cases\.length===369/);
+assert.match(app,/cases\.length===399/);
 assert.match(app,/ui\.receiverBoard\.value==='FREENOVE-S3-3\.5'\?'115200':'2000000'/);
 
 assert.match(html,/id="caseSearch"[^>]*type="search"/);
@@ -589,7 +589,7 @@ assert.match(workflow,/node tests\/verify_workbench\.cjs/);
 }
 // One-device-family batch scopes come from the firmware-parity categories.
 {
-  const all=JSON.parse(fs.readFileSync('workbench/catalog-369.json','utf8'));
+  const all=JSON.parse(fs.readFileSync('workbench/catalog-399.json','utf8'));
   let total=0;
   core.CATEGORIES.forEach((name,i)=>{total+=core.batchPlan(all,'cat:'+i).length;});
   assert.equal(total,all.length,'every case belongs to exactly one family');
@@ -599,7 +599,7 @@ assert.match(workflow,/node tests\/verify_workbench\.cjs/);
 }
 // ---- HTML report: misses first, escaped, self-contained ----
 {
-  const all=JSON.parse(fs.readFileSync('workbench/catalog-369.json','utf8'));
+  const all=JSON.parse(fs.readFileSync('workbench/catalog-399.json','utf8'));
   const cat={};all.forEach(c=>{cat[c.id]=c;});
   const pos=all.find(c=>c.expected&&c.expected!=='NONE'),neg=all.find(c=>c.expected==='NONE');
   const s40='a'.repeat(40);

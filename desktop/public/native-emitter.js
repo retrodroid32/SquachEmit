@@ -71,7 +71,7 @@
     if(/^BLE-SKIM|^FORK-BLE-SKIM-|^BLE-NEG-JDY16-EXTRA$/.test(id))return CAT.SERIAL;
     if(/^BLE-HACKER|^WIFI-HACKER|^BLE-NEG-FLIP-MFG$|^WIFI-NEG-PAGER-/.test(id))return CAT.HACKER;
     if(/^BLE-IBEACON|^BLE-NEG-IBEACON-SHORT$/.test(id))return CAT.IBEACON;
-    if(/^BLE-AIRTAG|^BLE-TILE|^BLE-SAMSUNG|^BLE-GOOGLE|^BLE-NEG-APPLE$/.test(id))return CAT.TRACKERS;
+    if(/^BLE-AIRTAG|^BLE-TILE|^BLE-TRACK|^BLE-SAMSUNG|^BLE-GOOGLE|^BLE-NEG-APPLE$/.test(id))return CAT.TRACKERS;
     return CAT.GENERAL;
   }
   function prepare(cases){
@@ -273,6 +273,9 @@
     if(/^WIFI-HACKER-PAGER|^WIFI-NEG-PAGER/.test(id))return 'Wi-Fi Pineapple Pager';
     if(id==='WIFI-HACKER-PINE')return 'Wi-Fi Pineapple';
     if(id==='WIFI-HACKER-PWN')return 'ESP Deauther';
+    if(id==='WIFI-HACKER-PWNAGOTCHI')return 'Pwnagotchi';
+    if(id==='WIFI-HACKER-EVILTWIN')return 'Evil Twin AP';
+    if(id==='WIFI-HACKER-DEAUTH')return 'Deauth Burst';
     if(/^BLE-FLOCK-|^WIFI-FLOCK|^BLE-NEG-BARE9$/.test(id))return 'Flock Safety';
     if(id==='BLE-NEG-PENGUIN-9')return 'Flock Penguin';
     if(id==='WIFI-NEG-FLOCKHART')return 'Flock Safety control';
@@ -282,7 +285,11 @@
     if(/^BLE-AIRTAG/.test(id))return 'Apple AirTag';
     if(/^BLE-SAMSUNG/.test(id))return 'Samsung SmartTag';
     if(/^BLE-TILE/.test(id))return 'Tile Tracker';
+    if(/^BLE-TRACK/.test(id))return 'Pebblebee Tracker';
+    if(id==='BLE-GOOGLE-SVCDATA')return 'Google Tracker';
     if(/^BLE-IBEACON|^BLE-NEG-IBEACON/.test(id))return 'Apple iBeacon';
+    if(/^BLE-AXON-GAP/.test(id))return 'LE equipment (name guess)';
+    if(id==='BLE-AXON-BODYWORN')return 'Utility BodyWorn';
     if(/^BLE-AXON|^WIFI-AXON|^WIFI-NEG-AXON/.test(id))return 'Axon Body Camera';
     if(/^BLE-SKIM/.test(id))return c.text||'Bluetooth Serial Module';
     if(/^BLE-NEG-DRONE-UUID$/.test(id))return 'OpenDroneID control';

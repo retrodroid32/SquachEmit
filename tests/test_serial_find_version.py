@@ -86,7 +86,7 @@ class SerialFindVersionTests(unittest.TestCase):
             "process.stdout.write(c.catalogHash(JSON.parse(process.argv[2]).map(id=>({id}))))",
             str(ROOT / "workbench/core.js"), json.dumps(ids)],
             check=True, capture_output=True, text=True).stdout
-        self.assertEqual(len(ids), 369)
+        self.assertEqual(len(ids), 399)
         self.assertEqual(firmware, js)
 
     def test_main_wires_commands(self):
