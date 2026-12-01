@@ -55,6 +55,14 @@ int main(){
   n=buildBeacon(f,sizeof f,SRC,"SQE-EVILTWIN",false,nullptr,0,6,6);
   assert((f[34]&0x10)==0);       // open
   assert(f[36]==0x00);           // SSID IE starts right after the fixed params
+  // Evil-twin second beacon: a different-vendor BSSID (addr3) while the
+  // transmitter (addr2) stays the interface MAC, so esp_wifi_80211_tx's
+  // addr2==interface-MAC rule holds without any sanity-check override.
+  { uint8_t BSS2[6]={0x06,0x11,0x22,0x33,0x44,0x55};
+    n=buildBeacon(f,sizeof f,BSS2,"SQE-EVILTWIN",false,nullptr,0,7,6,SRC);
+    assert(memcmp(f+10,SRC,6)==0);   // addr2 == interface MAC
+    assert(memcmp(f+16,BSS2,6)==0);  // addr3 == advertised BSSID (read by watch)
+    assert(memcmp(f+4,BC,6)==0); }   // addr1 broadcast
 
   // --- pwnagotchi: pwnd_tot and "name" appear after byte 36 ---
   const char* json="{\"name\":\"SQE-PWN-LAB\",\"pwnd_tot\":0}";
@@ -89,11 +97,15 @@ class RawWifiTests(unittest.TestCase):
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertIn("RAW_OK", run.stdout)
 
-    def test_main_wires_raw_path_and_sanity_override(self):
+    def test_main_wires_raw_path_and_interface_mac(self):
         main = (ROOT / "src/main.cpp").read_text(encoding="utf-8")
         # The frames go out only through the bounded service loop on an active
         # WifiRaw case, with the synthetic transmitter identity.
-        self.assertIn("ieee80211_raw_frame_sanity_check", main)
+        # addr2 == interface MAC is achieved by setting the STA MAC to the
+        # synthetic transmitter, NOT by overriding the raw-frame sanity hook
+        # (which is a strong symbol on current IDF and fails to link).
+        self.assertIn("esp_wifi_set_mac(WIFI_IF_STA, g_rawSrc)", main)
+        self.assertNotIn("int ieee80211_raw_frame_sanity_check(", main)
         self.assertIn("ok = startWifiRaw(s);", main)
         self.assertIn("if (g_active && g_active->kind == Kind::WifiRaw) serviceRawWifi", main)
         self.assertIn("esp_wifi_set_promiscuous(false);", main)   # cleaned up in stopTx

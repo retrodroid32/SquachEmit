@@ -91,17 +91,23 @@ inline size_t buildDisassoc(uint8_t* f, size_t cap, const uint8_t src[6],
   return o;
 }
 
-// Beacon: addr1 broadcast, addr2/addr3 = bssid. 12-byte fixed params
+// Beacon: addr1 broadcast, addr3 = bssid. 12-byte fixed params
 // (timestamp, interval, capability) then SSID, rates, and any extra IEs.
 // `encrypted` sets the Privacy capability bit (0x0010) -- the one bit
 // SquachWatch reads to tell an evil twin's two postures apart.
+// addr2 (the transmitter) is `xmit` when given, else the bssid. The two
+// differ only for the evil-twin pair, whose second beacon advertises a
+// different-vendor BSSID (addr3) while addr2 stays this board's interface
+// MAC -- so esp_wifi_80211_tx's addr2==interface-MAC rule holds with no
+// raw-frame sanity-check override. SquachWatch reads the BSSID from addr3.
 inline size_t buildBeacon(uint8_t* f, size_t cap, const uint8_t bssid[6],
                           const char* ssid, bool encrypted,
                           const uint8_t* extraIe, size_t extraLen,
-                          uint16_t seq, uint8_t channel) {
+                          uint16_t seq, uint8_t channel,
+                          const uint8_t* xmit=nullptr) {
   const uint8_t slen=(uint8_t)(ssid?strnlen(ssid,32):0);
   if(cap < 24u+12u+2u+slen+6u+3u+extraLen) return 0;
-  size_t o=writeMacHeader(f,0x8,broadcast(),bssid,bssid,seq); // subtype 8
+  size_t o=writeMacHeader(f,0x8,broadcast(),xmit?xmit:bssid,bssid,seq); // subtype 8
   memset(f+o,0,8); o+=8;                 // timestamp
   f[o++]=0x64; f[o++]=0x00;              // beacon interval 102 TU
   f[o++]=(uint8_t)(encrypted?0x11:0x01); // capability low: ESS(+Privacy)

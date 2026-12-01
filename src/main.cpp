@@ -390,14 +390,13 @@ static bool startWifiRemote(const Scenario* s) {
 // broadcast deauth/disassoc burst. Every frame's transmitter (addr2) is this
 // board's synthetic test MAC; deauth targets broadcast (the least-targeted
 // form); rates are low and fixed; nothing runs except on an explicit RUN.
-#if defined(ARDUINO_ARCH_ESP32)
-// esp_wifi_80211_tx() enforces that addr2 equals the interface MAC unless
-// this sanity hook is overridden. Required to transmit frames whose source
-// is our synthetic test identity rather than the hardware MAC.
-extern "C" int ieee80211_raw_frame_sanity_check(int32_t, int32_t, int32_t) {
-  return 0;
-}
-#endif
+// No ieee80211_raw_frame_sanity_check override: on current ESP-IDF that
+// symbol is strong and a second definition fails to link across all three
+// boards. Instead the STA interface MAC is set to the synthetic transmitter
+// (g_rawSrc) in startWifiRaw(), so every frame's addr2 already equals the
+// interface MAC and esp_wifi_80211_tx() accepts it unmodified. Only the
+// evil-twin pair's second beacon carries a different-vendor address, and it
+// carries it in addr3 (the BSSID SquachWatch reads), never addr2.
 
 static bool g_rawReady = false;      // WiFi is up in raw-TX mode
 static uint32_t g_rawLastTx = 0;     // last raw frame time
@@ -427,6 +426,13 @@ static bool startWifiRaw(const Scenario* s) {
   g_rawBssid2[3] = g_rawSrc[3]; g_rawBssid2[4] = g_rawSrc[4]; g_rawBssid2[5] = g_rawSrc[5];
 #if defined(ARDUINO_ARCH_ESP32)
   WiFi.mode(WIFI_STA);
+  // Make addr2 == interface MAC: set the STA MAC to the synthetic
+  // transmitter while the interface is stopped, so no raw-frame sanity
+  // override is needed. (g_rawSrc is locally administered / unicast.)
+  esp_wifi_stop();
+  if (esp_wifi_set_mac(WIFI_IF_STA, g_rawSrc) != ESP_OK) {
+    wifiFailure("RAW_SET_MAC"); WiFi.mode(WIFI_OFF); return false;
+  }
   if (esp_wifi_start() != ESP_OK) { wifiFailure("RAW_WIFI_START"); WiFi.mode(WIFI_OFF); return false; }
   esp_wifi_set_promiscuous(true);              // allow management-frame TX
   if (esp_wifi_set_channel(channel, WIFI_SECOND_CHAN_NONE) != ESP_OK) {
@@ -474,8 +480,10 @@ static void serviceRawWifi(const Scenario* s) {
     // Same SSID from two different-vendor BSSIDs: one Privacy-set, one open.
     const bool enc = (g_rawToggle & 1) == 0;
     const uint8_t* bss = enc ? g_rawSrc : g_rawBssid2;
+    // addr3 (BSSID) is the per-posture vendor; addr2 stays the interface MAC.
     const size_t n = SqeRawWifi::buildBeacon(frame, sizeof(frame), bss,
-        s->text ? s->text : "SQE-EVILTWIN", enc, nullptr, 0, g_rawSeq++, channel);
+        s->text ? s->text : "SQE-EVILTWIN", enc, nullptr, 0, g_rawSeq++, channel,
+        g_rawSrc);
     rawTxOne(frame, n);
     ++g_rawToggle;
   } else {
