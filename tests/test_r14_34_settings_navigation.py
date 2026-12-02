@@ -45,41 +45,36 @@ static void mark(const char* name){
   fprintf(stderr,"CHECKPOINT %s\n",name);
   cyd32UiStreamState(nullptr,0,false,true);
 }
-static void openSettings(){
-  touch(20,8);       // open Main Menu from header
-  touch(268,226);    // Main Menu page 2 (items 5-8)
-  touch(150,92);     // SETTINGS (item 6, row 1 of page 2)
-}
 int main(){
   cyd32UiBegin();idle();
-  openSettings();mark("landing");
+  touch(20,8);mark("menu");             // header -> Main Menu
 
-  // Each group opens from the landing and BACK returns to the landing.
-  touch(150,65);mark("appearance");     // row 0
-  touch(50,226);mark("back_appearance");
-  touch(150,104);mark("displaypower");  // row 1
-  touch(50,226);mark("back_displaypower");
-  touch(150,143);mark("testing");       // row 2
-  touch(50,226);mark("back_testing");
-  touch(150,182);mark("system");        // row 3
+  // LIBRARY submenu: operational screens return to LIBRARY, not Main Menu.
+  touch(150,104);mark("libmenu");       // Main Menu row 1 = LIBRARY
+  touch(150,65);mark("testlib");        // LIBRARY row 0 = TEST LIBRARY
+  touch(50,226);mark("back_testlib");   // BACK -> LIBRARY
+  touch(150,143);mark("favorites");     // LIBRARY row 2 = FAVORITES
+  touch(50,226);mark("back_fav");       // backToMenuOr -> LIBRARY
+  touch(50,226);mark("back_to_menu");   // LIBRARY BACK -> Main Menu
 
-  // System children return to the System group (settingsGroup stays 4).
-  touch(150,65);mark("identity");       // System row 0
-  touch(50,226);mark("back_identity");
-  touch(150,143);mark("battery");       // System row 2
-  touch(50,226);mark("back_battery");
-  touch(268,226);mark("help");          // System footer HELP
-  touch(50,226);mark("back_help");
+  // SETTINGS is Main Menu row 0; groups open from the landing.
+  touch(150,65);mark("settings");       // -> SETTINGS landing (group 0)
+  touch(150,65);mark("appearance");     // landing row 0 -> Appearance (group 1)
+  touch(268,226);mark("appearance_p2"); // NEXT -> Appearance page 2 (still group 1)
+  touch(150,65);mark("outfits");        // page 2 row 0 = SQUACHY OUTFITS
+  touch(50,226);mark("back_outfits");   // -> Appearance (group 1)
+  touch(50,226);mark("back_landing");   // group -> landing (group 0)
 
-  // BACK from System -> landing, BACK from landing -> Main Menu.
-  touch(50,226);mark("back_to_landing");
-  touch(50,226);mark("main_menu");
+  // System children return to the System group.
+  touch(150,182);mark("system");        // landing row 3 -> System (group 4)
+  touch(150,65);mark("identity");       // System row 0 = IDENTITY
+  touch(50,226);mark("back_identity");  // -> System (group 4)
+  touch(50,226);mark("back_landing2");  // group -> landing (group 0)
+  touch(50,226);mark("main_menu");      // landing BACK -> Main Menu
 
-  // Direct Help from the Main Menu returns to the Main Menu, not Settings.
-  touch(268,226);                       // page 2
-  touch(268,226);                       // page 3 (items 9-12)
-  touch(150,87);mark("direct_help");    // HELP (item 10, row 1)
-  touch(50,226);mark("back_direct_help");
+  // Health/Diagnostics from the Main Menu backs to the Main Menu.
+  touch(150,182);mark("health");        // Main Menu row 3 = HEALTH/DIAGNOSTICS
+  touch(50,226);mark("back_health");
   return 0;
 }
 """
@@ -105,24 +100,26 @@ int main(){
             group=int(device.group(1).split()[-1]) if device else None
             states[name]=(state.group(1),group)
         wanted={
-            "landing":("SETTINGS",0),
+            "menu":("MENU",None),
+            "libmenu":("LIBMENU",None),
+            "testlib":("CATEGORIES",None),
+            "back_testlib":("LIBMENU",None),
+            "favorites":("FAVORITES",None),
+            "back_fav":("LIBMENU",None),
+            "back_to_menu":("MENU",None),
+            "settings":("SETTINGS",0),
             "appearance":("SETTINGS",1),
-            "back_appearance":("SETTINGS",0),
-            "displaypower":("SETTINGS",2),
-            "back_displaypower":("SETTINGS",0),
-            "testing":("SETTINGS",3),
-            "back_testing":("SETTINGS",0),
+            "appearance_p2":("SETTINGS",1),
+            "outfits":("OUTFITS",None),
+            "back_outfits":("SETTINGS",1),  # backFromSettingsSubmenu restores Appearance
+            "back_landing":("SETTINGS",0),
             "system":("SETTINGS",4),
             "identity":("IDENTITY",None),
             "back_identity":("SETTINGS",4),
-            "battery":("BATCAL",None),
-            "back_battery":("SETTINGS",4),
-            "help":("HELP",4),
-            "back_help":("SETTINGS",4),
-            "back_to_landing":("SETTINGS",0),
+            "back_landing2":("SETTINGS",0),
             "main_menu":("MENU",None),
-            "direct_help":("HELP",0),  # direct from Main Menu, not via System group
-            "back_direct_help":("MENU",None),
+            "health":("DIAGNOSTICS",None),
+            "back_health":("MENU",None),
         }
         self.assertEqual(states,wanted)
 
@@ -130,7 +127,7 @@ int main(){
         src=(ROOT/"src"/"cyd32_ui.cpp").read_text(encoding="utf-8")
         self.assertIn("void backFromSettingsSubmenu()",src)
         self.assertIn("else settingsGroup=SG_LANDING;",src)
-        self.assertIn("screen=Screen::MainMenu;settingsSubmenuFlow=false;",src)
+        self.assertIn("screen=Screen::MainMenu;menuPage=0;settingsSubmenuFlow=false;",src)
         self.assertIn("settingsSubmenuFlow=false;",src)
         self.assertEqual(src.count("if(x<108)backFromSettingsSubmenu();"),4) # + SCREEN & TOUCH
         self.assertIn("void openSettingsSubmenu(Screen destination)",src)

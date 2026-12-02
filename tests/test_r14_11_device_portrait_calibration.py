@@ -29,8 +29,7 @@ static void touch(int x,int y){
  assert(cyd32UiTick(nullptr,0,false)==Cyd32UiAction::None);
 }
 static void nextMenu(){
- touch(22,12);tick();       // MainMenu
- touch(260,223);tick();     // page 2: HEALTH, SETTINGS, OUTFITS, OTA
+ touch(22,12);tick();       // MainMenu (page 1: SETTINGS, LIBRARY, OTA, HEALTH)
 }
 int main(int argc,char** argv){
  const bool hold=argc>1&&!std::strcmp(argv[1],"hold");
@@ -62,8 +61,8 @@ int main(int argc,char** argv){
    assert(mock_portrait_fit_saved);
  }else if(recovery){
    nextMenu();
-   touch(265,223);tick();    // page 3
-   touch(145,143);tick();    // RECOVERY, third row
+   touch(265,223);tick();    // page 2 (RECOVERY, HELP)
+   touch(145,65);tick();     // RECOVERY, row 0
    cyd32UiStreamState(nullptr,0,false,true); // RECOVERY
    MockDisplay::autoWizard=true;
    MockDisplay::wizardEpoch=mock_time_ms+350;
@@ -74,7 +73,7 @@ int main(int argc,char** argv){
    cyd32UiStreamState(nullptr,0,false,true); // HOME
  }else{
    nextMenu();
-   touch(135,108);tick(); // SETTINGS, second row on page 2
+   touch(135,65);tick(); // SETTINGS, row 0
    cyd32UiStreamState(nullptr,0,false,true); // SETTINGS landing
    touch(145,182);tick(); // SYSTEM group (landing row 4)
    touch(145,104);tick(); // SCREEN & TOUCH (System row 2)
