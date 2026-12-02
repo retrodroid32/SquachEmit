@@ -132,7 +132,7 @@ int main(int argc,char** argv){
   printf("RESUME_OK\n");
 
   // ---- 7. Brightness 5 levels, idle dim 4 times, dim during tests ----
-  brightnessLevel=4;screenTimeout=0;settingsMore=false;show(Screen::Settings);
+  brightnessLevel=4;screenTimeout=0;settingsGroup=SG_DISPLAYPOWER;show(Screen::Settings);
   {std::string t=drawn();assert(has(t,"BACKLIGHT: 100%"));assert(has(t,"IDLE DIM: OFF"));}
   for(int i=0;i<5;++i)tap(150,60);
   assert(brightnessLevel==4);
@@ -157,8 +157,8 @@ int main(int argc,char** argv){
   printf("DIMMING_OK\n");
 
   // ---- 6. SCREEN & TOUCH and the touch test ----
-  settingsMore=true;show(Screen::Settings);{std::string t=drawn();assert(has(t,"SCREEN & TOUCH"));}
-  tap(150,180);assert(screen==Screen::TouchSetup);
+  settingsGroup=SG_SYSTEM;show(Screen::Settings);{std::string t=drawn();assert(has(t,"SCREEN & TOUCH"));}
+  tap(150,104);assert(screen==Screen::TouchSetup); // System row 1
   show(Screen::TouchSetup);
   {std::string t=drawn();assert(has(t,"DIM DURING TESTS: OFF"));assert(has(t,"CALIBRATE LANDSCAPE TOUCH"));
    assert(has(t,"CALIBRATE PORTRAIT TOUCH"));assert(has(t,"TOUCH TEST"));}
@@ -183,7 +183,7 @@ int main(int argc,char** argv){
   onAirIndicator=true;screen=Screen::TouchSetup;startLandscapeCalibration();
   assert(!landscapeCalPending);onAirIndicator=false;
   screen=Screen::TouchSetup;redraw=true;ticks(1);
-  tap(50,225);assert(screen==Screen::Settings&&!settingsMore);   // BACK
+  tap(50,225);assert(screen==Screen::Settings&&settingsGroup==SG_SYSTEM);   // BACK -> System
   printf("TOUCH_OK\n");
 
   // ---- 11. Replay the tour from HELP; DONE goes back to HELP ----

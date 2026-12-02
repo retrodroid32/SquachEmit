@@ -54,7 +54,7 @@ constexpr uint16_t kFurDark=0x38C0,kFurMain=0x5941,kFurLight=0x9326;
 constexpr uint16_t kSkin=0xF60F,kSkinDark=0xCB88;
 
 enum class Screen : uint8_t { Home, Categories, Library, Duration, Details, Diagnostics, Favorites, History, Settings, Help, Identity, Recovery, Activity, Evidence, QuickFilter, Portrait, MainMenu, Outfits, OtaInfo, Backgrounds, BatteryCalibration, SuiteConfirm,
-  ResumePrompt, LetterJump, TouchSetup, TouchTest, Tour };
+  ResumePrompt, LetterJump, TouchSetup, TouchTest, Tour, RawTxConfirm };
 constexpr size_t kPageRows=4;
 
 // SquachWatch-style staged rendering: physical ST7798 panel is never
@@ -115,7 +115,16 @@ bool tourPending=false;uint8_t tourPage=0;
 // ---- Touch: landscape calibration waits for the finger to lift; test ----
 bool landscapeCalPending=false;
 uint8_t ttIndex=0;int16_t ttTap[5][2];int16_t ttErr[5];
-bool settingsMore=false;
+// Settings is a grouped menu: 0 = landing (group list), then one screen per
+// group. Replaces the old two-page settingsMore toggle.
+enum : uint8_t { SG_LANDING=0, SG_APPEARANCE=1, SG_DISPLAYPOWER=2, SG_TESTING=3, SG_SYSTEM=4 };
+uint8_t settingsGroup=SG_LANDING;
+// Testing group: gate accidental raw 802.11 TX (deauth/evil-twin) behind a
+// confirm, and remember a default sweep scope. Both persist to NVS.
+bool rawTxConfirm=true;              // ON: WifiRaw cases ask before transmitting
+uint8_t sweepScope=0;               // 0 ALL, 1 NEW SINCE 369, 2 POSITIVES (saved pref)
+Screen rawConfirmReturn=Screen::Home; // where CANCEL on the raw-TX gate goes back to
+Cyd32UiAction runOrConfirm();         // gates WifiRaw cases behind rawTxConfirmScreen
 bool openedFromMainMenu=false;
 bool quickFromCategories=false;
 bool settingsSubmenuFlow=false;
@@ -443,6 +452,8 @@ void persistUiSettings(){
     prefs.putUChar("timeout",screenTimeout);
     prefs.putUChar("theme",themeLevel);
     prefs.putUChar("font",fontMode);
+    prefs.putBool("rawtxconf",rawTxConfirm);
+    prefs.putUChar("sweepscope",sweepScope);
     prefs.end();
   }else Serial.println("WARN,SETTINGS_SAVE_UNAVAILABLE");
 }
@@ -1359,7 +1370,7 @@ void calibratePortraitFromDevice(){
     forcePortraitCalibration=true;
     rotateCurrentScreen();
     if(portraitMode){
-      screen=Screen::Home;settingsMore=false;redraw=true;
+      screen=Screen::Home;settingsGroup=SG_LANDING;redraw=true;
     }
   }
 }
@@ -1370,7 +1381,7 @@ Cyd32UiAction touchPortrait(int x,int y,bool active,bool suite){
     return Cyd32UiAction::None;
   }
   if(x<160)
-    return (active||suite||playlistRunning)?Cyd32UiAction::Stop:Cyd32UiAction::Run;
+    return (active||suite||playlistRunning)?Cyd32UiAction::Stop:runOrConfirm();
   if(playlistRunning)
     return playlistPaused?Cyd32UiAction::PlaylistResume:Cyd32UiAction::PlaylistPause;
   if(!(active||suite)){
@@ -1415,28 +1426,67 @@ void batteryCalibrationScreen(){
 }
 void settingsScreen(){
   lcd.fillScreen(kBg);titleBar();
-  label(10,24,settingsMore?"SETTINGS / DISPLAY":"HANDHELD SETTINGS",kVaporPink,2);
-  if(settingsMore){
-    char line[64];
+  char line[64];
+  if(settingsGroup==SG_LANDING){
+    label(10,24,"SETTINGS",kVaporPink,2);
+    menuRow(46,"APPEARANCE","THEME, TEXT SIZE, PANEL INVERT");
+    menuRow(85,"DISPLAY & POWER","BACKLIGHT, ANIMATION, IDLE DIM");
+    menuRow(124,"TESTING","RAW-TX CONFIRM, SWEEP SCOPE");
+    menuRow(163,"SYSTEM","IDENTITY, SCREEN & TOUCH, BATTERY");
+    footer("BACK","","");return;
+  }
+  if(settingsGroup==SG_APPEARANCE){
+    label(10,24,"SETTINGS / APPEARANCE",kVaporPink,2);
     const char* theme[]={"VAPOR","OCEAN","SUNSET"};
     snprintf(line,sizeof(line),"THEME: %s",theme[themeLevel]);
     menuRow(46,line,"TAP TO CYCLE COLORS");
     menuRow(85,fontMode?"TEXT SIZE: STANDARD":"TEXT SIZE: COMPACT","TAP TO CHANGE LIST TYPE");
-    menuRow(124,"SYNTHETIC IDENTITY","SEE LAST ACTUALLY TRANSMITTED MAC");
-    menuRow(163,"SCREEN & TOUCH","CALIBRATE, TOUCH TEST, DIM DURING TESTS");
-    footer("BACK","< PREV","HELP");return;
+    snprintf(line,sizeof(line),"PANEL INVERT: %s",panelInverted?"ON":"OFF");
+    menuRow(124,line,"BOARD-SPECIFIC DISPLAY POLARITY");
+    footer("BACK","","");return;
   }
-  char line[50];
-  snprintf(line,sizeof(line),"BACKLIGHT: %s",kBrightNames[brightnessLevel]);
-  menuRow(46,line,"TAP TO CYCLE BRIGHTNESS");
-  const char* an[]={"SLOW","NORMAL","FAST"};
-  snprintf(line,sizeof(line),"ANIMATION: %s",an[animationLevel]);
-  menuRow(85,line,"TAP TO CYCLE FRAME RATE");
-  snprintf(line,sizeof(line),"IDLE DIM: %s",kIdleNames[screenTimeout]);
-  menuRow(124,line,"WAKE TOUCH NEVER STARTS A TEST");
-  snprintf(line,sizeof(line),"PANEL INVERT: %s",panelInverted?"ON":"OFF");
-  menuRow(163,line,"BOARD-SPECIFIC DISPLAY POLARITY");
-  footer("BACK","MORE >","BATTERY");
+  if(settingsGroup==SG_DISPLAYPOWER){
+    label(10,24,"SETTINGS / DISPLAY & POWER",kVaporPink,2);
+    snprintf(line,sizeof(line),"BACKLIGHT: %s",kBrightNames[brightnessLevel]);
+    menuRow(46,line,"TAP TO CYCLE BRIGHTNESS");
+    const char* an[]={"SLOW","NORMAL","FAST"};
+    snprintf(line,sizeof(line),"ANIMATION: %s",an[animationLevel]);
+    menuRow(85,line,"TAP TO CYCLE FRAME RATE");
+    snprintf(line,sizeof(line),"IDLE DIM: %s",kIdleNames[screenTimeout]);
+    menuRow(124,line,"WAKE TOUCH NEVER STARTS A TEST");
+    footer("BACK","","");return;
+  }
+  if(settingsGroup==SG_TESTING){
+    label(10,24,"SETTINGS / TESTING",kVaporPink,2);
+    snprintf(line,sizeof(line),"RAW-TX CONFIRM: %s",rawTxConfirm?"ON":"OFF");
+    menuRow(46,line,"ASK BEFORE DEAUTH / EVIL-TWIN TX");
+    const char* sc[]={"ALL CASES","NEW SINCE 369","POSITIVES ONLY"};
+    snprintf(line,sizeof(line),"SWEEP SCOPE: %s",sc[sweepScope]);
+    menuRow(85,line,"DEFAULT RANGE FOR RUN ALL");
+    label(12,150,"RAW TX: SHIELDED, OWN-NETWORK ONLY",kYellow);
+    footer("BACK","","");return;
+  }
+  // SG_SYSTEM
+  label(10,24,"SETTINGS / SYSTEM",kVaporPink,2);
+  menuRow(46,"SYNTHETIC IDENTITY","SEE LAST ACTUALLY TRANSMITTED MAC");
+  menuRow(85,"SCREEN & TOUCH","CALIBRATE, TOUCH TEST, DIM DURING TESTS");
+  menuRow(124,"BATTERY","CALIBRATE BATTERY READING");
+  footer("BACK","","HELP");
+}
+// Raw 802.11 TX gate: WifiRaw cases (deauth / evil-twin / probe / pwnagotchi)
+// ask before transmitting when Testing > RAW-TX CONFIRM is ON.
+void rawTxConfirmScreen(){
+  lcd.fillScreen(kBg);titleBar();
+  const Scenario* s=selected<kScenarioCount?&kScenarios[selected]:nullptr;
+  char line[64];
+  fit(12,30,"TRANSMIT RAW 802.11?",296,kVaporPink,2);
+  snprintf(line,sizeof(line),"%s",s?s->id:"NONE");
+  fit(12,70,line,296,kCyan,2);
+  label(12,104,"FORGED MGMT FRAMES (DEAUTH / EVIL-TWIN)",kYellow);
+  label(12,124,"SHIELDED ENCLOSURE, OWN NETWORK ONLY",kYellow);
+  label(12,150,"SYNTHETIC SOURCE, BROADCAST TARGET",kMuted);
+  label(12,170,"STOP ENDS TX AT ANY TIME",kMuted);
+  footer("CANCEL","","START");
 }
 
 constexpr uint8_t kMenuEntries=12;
@@ -2078,7 +2128,7 @@ Cyd32UiAction touchHome(int x,int y,bool active,bool suite){
     return Cyd32UiAction::None;
   }
   if(y>=kFooterY){
-    if(x<213&&x>=108)return (active||suite||playlistRunning)?Cyd32UiAction::Stop:Cyd32UiAction::Run;
+    if(x<213&&x>=108)return (active||suite||playlistRunning)?Cyd32UiAction::Stop:runOrConfirm();
     if(playlistRunning&&x>=213)
       return playlistPaused?Cyd32UiAction::PlaylistResume:Cyd32UiAction::PlaylistPause;
     if(active||suite)return Cyd32UiAction::None; // TESTS and SUITE are inert on air
@@ -2096,7 +2146,7 @@ Cyd32UiAction touchHome(int x,int y,bool active,bool suite){
   if(recentShown&&y>=kRecentY&&y<kRecentY+kRecentH){
     for(uint8_t i=0;i<recentN;++i){
       const int cx=kRecentX0+i*kRecentStep;
-      if(x>=cx&&x<cx+kRecentW){selected=recentIdx[i];return Cyd32UiAction::Run;}
+      if(x>=cx&&x<cx+kRecentW){selected=recentIdx[i];return runOrConfirm();}
     }
   }
   if(!active && !suite && x>=230 && y>=199 && y<214){
@@ -2186,7 +2236,7 @@ Cyd32UiAction touchDetails(int x,int y,bool active){
   if(y<kFooterY)return Cyd32UiAction::None;
   if(x<108){screen=Screen::Home;redraw=true;return Cyd32UiAction::None;}
   if(x<213){favoritesPage=0;screen=Screen::Favorites;redraw=true;return Cyd32UiAction::None;}
-  if(!active){screen=Screen::Home;redraw=true;return Cyd32UiAction::Run;}
+  if(!active){Cyd32UiAction a=runOrConfirm();if(a==Cyd32UiAction::Run)screen=Screen::Home;redraw=true;return a;}
   return Cyd32UiAction::None;
 }
 Cyd32UiAction touchDiagnostics(int x,int y){
@@ -2214,34 +2264,65 @@ void openSettingsSubmenu(Screen destination);
 void backFromSettingsSubmenu();
 Cyd32UiAction touchSettings(int x,int y){
   if(y>=kFooterY){
+    // BACK from a group returns to the Settings landing; BACK from the
+    // landing exits to the main menu. Shared by landscape/portrait.
     if(x<108){
-      // BACK from DISPLAY returns to the first Settings page; only the
-      // first page exits to the main menu. Shared by landscape/portrait.
-      if(settingsMore){settingsMore=false;}
-      else {screen=Screen::MainMenu;settingsSubmenuFlow=false;}
+      if(settingsGroup==SG_LANDING){screen=Screen::MainMenu;settingsSubmenuFlow=false;}
+      else settingsGroup=SG_LANDING;
     }
-    else if(x<213){settingsMore=!settingsMore;}
-    else if(settingsMore){openSettingsSubmenu(Screen::Help);}
-    else {openSettingsSubmenu(Screen::BatteryCalibration);}
+    else if(x>=213&&settingsGroup==SG_SYSTEM){openSettingsSubmenu(Screen::Help);}
     redraw=true;return Cyd32UiAction::None;
   }
   if(y>=46&&y<201){
     const int row=(y-46)/39;
-    if(settingsMore){
-      if(row==0){themeLevel=(themeLevel+1)%3;applyTheme();persistUiSettings();}
-      else if(row==1){fontMode=(fontMode+1)%2;persistUiSettings();}
-      else if(row==2){openSettingsSubmenu(Screen::Identity);}
-      else if(row==3){openSettingsSubmenu(Screen::TouchSetup);}
-      redraw=true;return Cyd32UiAction::None;
+    switch(settingsGroup){
+      case SG_LANDING:
+        if(row==0)settingsGroup=SG_APPEARANCE;
+        else if(row==1)settingsGroup=SG_DISPLAYPOWER;
+        else if(row==2)settingsGroup=SG_TESTING;
+        else if(row==3)settingsGroup=SG_SYSTEM;
+        break;
+      case SG_APPEARANCE:
+        if(row==0){themeLevel=(themeLevel+1)%3;applyTheme();persistUiSettings();}
+        else if(row==1){fontMode=(fontMode+1)%2;persistUiSettings();}
+        else if(row==2){panelInverted=!panelInverted;lcd.invertDisplay(panelInverted);
+          if(prefs.begin("sqemit32",false)){prefs.putBool("invert2",panelInverted);prefs.end();}}
+        break;
+      case SG_DISPLAYPOWER:
+        if(row==0){brightnessLevel=(brightnessLevel+1)%5;applyBrightness();persistUiSettings();}
+        else if(row==1){animationLevel=(animationLevel+1)%3;persistUiSettings();}
+        else if(row==2){screenTimeout=(screenTimeout+1)%4;persistUiSettings();}
+        break;
+      case SG_TESTING:
+        if(row==0){rawTxConfirm=!rawTxConfirm;persistUiSettings();}
+        else if(row==1){sweepScope=(sweepScope+1)%3;persistUiSettings();}
+        break;
+      case SG_SYSTEM:
+        if(row==0)openSettingsSubmenu(Screen::Identity);
+        else if(row==1)openSettingsSubmenu(Screen::TouchSetup);
+        else if(row==2)openSettingsSubmenu(Screen::BatteryCalibration);
+        break;
     }
-    if(row==0){brightnessLevel=(brightnessLevel+1)%5;applyBrightness();persistUiSettings();}
-    else if(row==1){animationLevel=(animationLevel+1)%3;persistUiSettings();}
-    else if(row==2){screenTimeout=(screenTimeout+1)%4;persistUiSettings();}
-    else if(row==3){panelInverted=!panelInverted;lcd.invertDisplay(panelInverted);
-      if(prefs.begin("sqemit32",false)){prefs.putBool("invert2",panelInverted);prefs.end();}}
     redraw=true;
   }
   return Cyd32UiAction::None;
+}
+// Raw-TX gate: show rawTxConfirmScreen for WifiRaw cases when the Testing
+// toggle is ON; otherwise run immediately. Suite/playlist runs are governed
+// by their own confirm, so they never route through here.
+Cyd32UiAction runOrConfirm(){
+  const Scenario* s=selected<kScenarioCount?&kScenarios[selected]:nullptr;
+  if(rawTxConfirm&&s&&s->kind==Kind::WifiRaw){
+    rawConfirmReturn=screen;screen=Screen::RawTxConfirm;redraw=true;
+    return Cyd32UiAction::None;
+  }
+  return Cyd32UiAction::Run;
+}
+Cyd32UiAction touchRawTxConfirm(int x,int y){
+  if(y<kFooterY)return Cyd32UiAction::None;
+  if(x<108){screen=rawConfirmReturn;redraw=true;return Cyd32UiAction::None;} // CANCEL
+  if(x<213)return Cyd32UiAction::None;
+  screen=Screen::Home;redraw=true;return Cyd32UiAction::Run;                 // START
 }
 Cyd32UiAction touchBatteryCalibration(int x,int y){
   if(y>=kFooterY){
@@ -2263,13 +2344,13 @@ Cyd32UiAction touchBatteryCalibration(int x,int y){
 void openSettingsSubmenu(Screen destination){
   settingsSubmenuFlow=true;
   screen=destination;
-  settingsMore=false;
+  settingsGroup=SG_SYSTEM; // children (Identity/Touch/Battery/Help) live under System
   redraw=true;
 }
 void backFromSettingsSubmenu(){
   if(screen==Screen::BatteryCalibration||settingsSubmenuFlow){
     screen=Screen::Settings;
-    settingsMore=false;
+    settingsGroup=SG_SYSTEM;
     settingsSubmenuFlow=false;
   }else{
     screen=Screen::MainMenu;
@@ -2303,7 +2384,7 @@ Cyd32UiAction touchRecovery(int x,int y){
   if(y>=kFooterY){
     if(x<108)backFromSettingsSubmenu();
     else if(x<213)screen=Screen::Help;
-    else {screen=Screen::Home;settingsSubmenuFlow=false;settingsMore=false;}
+    else {screen=Screen::Home;settingsSubmenuFlow=false;settingsGroup=SG_LANDING;}
     redraw=true;
   }
   return Cyd32UiAction::None;
@@ -2376,7 +2457,7 @@ void portraitFooterLabels(const char* active,bool suite,const char*& mid,
     case Screen::Identity:mid="HELP";right="RECOVERY";break;
     case Screen::Recovery:mid="HELP";right="HOME";break;
     case Screen::Help:mid="NEXT";right="RECOVERY";break;
-    case Screen::Settings:mid=settingsMore?"< PREV":"MORE >";right=settingsMore?"HELP":"BATTERY";break;
+    case Screen::Settings:mid="";right=settingsGroup==SG_SYSTEM?"HELP":"";break;
     case Screen::OtaInfo:mid="";right="MENU";break;
     default:mid="< PREV";right="NEXT >";break; // paged lists
   }
@@ -2413,6 +2494,7 @@ void portraitPage(const char* active,uint32_t remaining,bool suite){
     screen==Screen::Activity?"TX ACTIVITY":screen==Screen::Evidence?"EVIDENCE":
     screen==Screen::Help?"HELP":screen==Screen::Identity?"IDENTITY":
     screen==Screen::SuiteConfirm?"RUN ALL?":
+    screen==Screen::RawTxConfirm?"RAW TX?":
     screen==Screen::ResumePrompt?"UNFINISHED RUN":
     screen==Screen::LetterJump?"JUMP A-Z":
     screen==Screen::TouchSetup?"SCREEN & TOUCH":
@@ -2450,6 +2532,18 @@ void portraitPage(const char* active,uint32_t remaining,bool suite){
     label(12,192,"STOP ENDS THE RUN ANY TIME",kYellow);
     label(12,212,"SYNTHETIC LAB SIGNALS ONLY",kMuted);
     if(resumeOffered)label(12,232,"REPLACES YOUR UNFINISHED RUN",kPink);
+    button(3,287,74,30,"CANCEL");
+    button(163,287,74,30,"START");
+    return;
+  }
+  if(screen==Screen::RawTxConfirm){
+    const Scenario* s=selected<kScenarioCount?&kScenarios[selected]:nullptr;
+    fit(12,72,"TRANSMIT RAW 802.11?",216,kVaporPink,2);
+    fit(12,104,s?s->id:"NONE",216,kCyan,2);
+    label(12,140,"FORGED MGMT FRAMES",kYellow);
+    label(12,158,"DEAUTH / EVIL-TWIN",kYellow);
+    label(12,182,"SHIELDED, OWN NETWORK ONLY",kMuted);
+    label(12,206,"STOP ENDS TX ANY TIME",kMuted);
     button(3,287,74,30,"CANCEL");
     button(163,287,74,30,"START");
     return;
@@ -2644,17 +2738,29 @@ void portraitPage(const char* active,uint32_t remaining,bool suite){
       const int n=backgroundPage*4+i;
       if(n<10){head=kBackgroundNames[n];sub=n==backgroundLevel?"ACTIVE":"SELECT BACKGROUND";}
     }else if(screen==Screen::Settings){
-      static const char* basics[]={"BACKLIGHT","ANIMATION","IDLE DIM","INVERSION"};
-      static const char* more[]={"THEME","FONT SIZE","IDENTITY","SCREEN & TOUCH"};
-      head=settingsMore?more[i]:basics[i];
-      if(!settingsMore){
-        const char* an[]={"SLOW","NORMAL","FAST"};
-        sub=i==0?kBrightNames[brightnessLevel]:i==1?an[animationLevel]:
-            i==2?kIdleNames[screenTimeout]:panelInverted?"ON":"OFF";
-      }else{
-        static const char* theme[]={"VAPOR","OCEAN","SUNSET"};
-        sub=i==0?theme[themeLevel]:i==1?(fontMode?"STANDARD":"COMPACT"):
-            i==2?"LAST TX MAC":"CALIBRATE, TEST, DIMMING";
+      const char* an[]={"SLOW","NORMAL","FAST"};
+      static const char* theme[]={"VAPOR","OCEAN","SUNSET"};
+      static const char* sc[]={"ALL CASES","NEW SINCE 369","POSITIVES ONLY"};
+      if(settingsGroup==SG_LANDING){
+        static const char* g[]={"APPEARANCE","DISPLAY & POWER","TESTING","SYSTEM"};
+        static const char* gs[]={"THEME, TEXT SIZE, INVERT","BACKLIGHT, ANIMATION, DIM",
+                                 "RAW-TX CONFIRM, SCOPE","IDENTITY, TOUCH, BATTERY"};
+        head=g[i];sub=gs[i];
+      }else if(settingsGroup==SG_APPEARANCE){
+        if(i==0){head="THEME";sub=theme[themeLevel];}
+        else if(i==1){head="TEXT SIZE";sub=fontMode?"STANDARD":"COMPACT";}
+        else if(i==2){head="PANEL INVERT";sub=panelInverted?"ON":"OFF";}
+      }else if(settingsGroup==SG_DISPLAYPOWER){
+        if(i==0){head="BACKLIGHT";sub=kBrightNames[brightnessLevel];}
+        else if(i==1){head="ANIMATION";sub=an[animationLevel];}
+        else if(i==2){head="IDLE DIM";sub=kIdleNames[screenTimeout];}
+      }else if(settingsGroup==SG_TESTING){
+        if(i==0){head="RAW-TX CONFIRM";sub=rawTxConfirm?"ON":"OFF";}
+        else if(i==1){head="SWEEP SCOPE";sub=sc[sweepScope];}
+      }else{ // SG_SYSTEM
+        if(i==0){head="SYNTHETIC IDENTITY";sub="LAST TX MAC";}
+        else if(i==1){head="SCREEN & TOUCH";sub="CALIBRATE, TEST, DIMMING";}
+        else if(i==2){head="BATTERY";sub="CALIBRATE READING";}
       }
     }else if(screen==Screen::Home){
       const Scenario* current=selected<kScenarioCount?&kScenarios[selected]:nullptr;
@@ -2814,7 +2920,7 @@ Cyd32UiAction portraitTap(int x,int y,bool active,bool suite){
     }
     if(y>=287){
       if(x<80){openedFromMainMenu=false;quickFromCategories=false;screen=Screen::Categories;redraw=true;return Cyd32UiAction::None;}
-      if(x<160)return active||suite||playlistRunning?Cyd32UiAction::Stop:Cyd32UiAction::Run;
+      if(x<160)return active||suite||playlistRunning?Cyd32UiAction::Stop:runOrConfirm();
       if(playlistRunning)return playlistPaused?Cyd32UiAction::PlaylistResume:Cyd32UiAction::PlaylistPause;
       if(active||suite)return Cyd32UiAction::None; // never restart a suite mid-test
       if(resumeOffered){screen=Screen::ResumePrompt;redraw=true;return Cyd32UiAction::None;}
@@ -2832,6 +2938,11 @@ Cyd32UiAction portraitTap(int x,int y,bool active,bool suite){
   if(screen==Screen::SuiteConfirm){
     if(y>=287&&x<80){screen=suiteConfirmReturn;redraw=true;}
     else if(y>=287&&x>=160)return touchSuiteConfirm(250,kFooterY+5);
+    return Cyd32UiAction::None;
+  }
+  if(screen==Screen::RawTxConfirm){
+    if(y>=287&&x<80)return touchRawTxConfirm(50,kFooterY+5);      // CANCEL
+    if(y>=287&&x>=160)return touchRawTxConfirm(250,kFooterY+5);   // START
     return Cyd32UiAction::None;
   }
   // New screens keep the portrait rule: the middle button is STOP while busy.
@@ -3061,6 +3172,8 @@ void cyd32UiBegin(){
     screenTimeout=prefs.getUChar("timeout",0);
     themeLevel=prefs.getUChar("theme",0);
     fontMode=prefs.getUChar("font",1);
+    rawTxConfirm=prefs.getBool("rawtxconf",true);
+    sweepScope=prefs.getUChar("sweepscope",0);
     batteryOffsetMv=SqeBatteryCalibration::clampOffset(prefs.getInt("batoff_mv",0));
     batteryDisplayVolts=prefs.getBool("batshow_v",false);
     savedPortrait=prefs.getBool("portrait",false);
@@ -3314,6 +3427,7 @@ Cyd32UiAction cyd32UiTick(const char* active,uint32_t remaining,bool suite){
     else if(screen==Screen::Backgrounds)backgroundsScreen();
     else if(screen==Screen::OtaInfo)otaInfoScreen();
     else if(screen==Screen::SuiteConfirm)suiteConfirmScreen();
+    else if(screen==Screen::RawTxConfirm)rawTxConfirmScreen();
     else if(screen==Screen::ResumePrompt)resumePromptScreen();
     else if(screen==Screen::LetterJump)letterJumpScreen();
     else if(screen==Screen::TouchSetup)touchSetupScreen();
@@ -3552,6 +3666,7 @@ Cyd32UiAction cyd32UiTick(const char* active,uint32_t remaining,bool suite){
     else if(screen==Screen::QuickFilter)action=touchQuickFilter(x,y);
     else if(screen==Screen::Portrait)action=touchPortrait(x,y,active&&*active,suite);
     else if(screen==Screen::SuiteConfirm)action=touchSuiteConfirm(x,y);
+    else if(screen==Screen::RawTxConfirm)action=touchRawTxConfirm(x,y);
     else if(screen==Screen::ResumePrompt)action=touchResumePrompt(x,y);
     else if(screen==Screen::LetterJump)action=touchLetterJump(x,y);
     else if(screen==Screen::TouchSetup)action=touchTouchSetup(x,y);
@@ -3649,7 +3764,7 @@ void cyd32UiStreamState(const char* activeId,uint32_t remainingMs,
     Serial.printf("UI DEVICE 1 %u %u %u %u %u %u %u %u %u %u\n",
       brightnessLevel,animationLevel,screenTimeout,panelInverted?1u:0u,
       pcControl?1u:0u,resetReasonCode,(unsigned)helpPage,
-      (unsigned)themeLevel,(unsigned)fontMode,settingsMore?1u:0u);
+      (unsigned)themeLevel,(unsigned)fontMode,(unsigned)settingsGroup);
   }
   if(screen==Screen::Identity&&(force||now-lastDeviceAt>=1000u)){
     lastDeviceAt=now;

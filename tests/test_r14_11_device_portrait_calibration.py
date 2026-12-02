@@ -75,9 +75,9 @@ int main(int argc,char** argv){
  }else{
    nextMenu();
    touch(135,108);tick(); // SETTINGS, second row on page 2
-   cyd32UiStreamState(nullptr,0,false,true); // SETTINGS
-   touch(163,224);tick(); // MORE page
-   touch(145,181);tick(); // SCREEN & TOUCH, fourth row
+   cyd32UiStreamState(nullptr,0,false,true); // SETTINGS landing
+   touch(145,182);tick(); // SYSTEM group (landing row 4)
+   touch(145,104);tick(); // SCREEN & TOUCH (System row 2)
    cyd32UiStreamState(nullptr,0,false,true); // TOUCHSETUP
    MockDisplay::autoWizard=true;
    MockDisplay::wizardEpoch=mock_time_ms+350;
@@ -119,7 +119,7 @@ class PortraitRecoveryTests(unittest.TestCase):
             self.assertIn("UI STATE 1 TOUCHTEST" if scenario=="settings" else "UI STATE 1 HOME",r.stderr)
   def test_source_does_not_trust_old_calibration_during_forced_setup(self):
     ui=(ROOT/"src/cyd32_ui.cpp").read_text()
-    self.assertIn('menuRow(163,"SCREEN & TOUCH"',ui)
+    self.assertIn('menuRow(85,"SCREEN & TOUCH"',ui)
     self.assertIn('menuRow(124,"CALIBRATE PORTRAIT TOUCH"',ui)
     self.assertIn('void calibratePortraitFromDevice()',ui)
     self.assertIn('forcePortraitCalibration=true;',ui)

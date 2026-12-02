@@ -16,7 +16,7 @@
       "highlights": [
         "RESUME: if power drops mid-suite, the next boot offers RESUME / LATER / DISCARD (serial RESUME too) and re-sends the case that was cut off. Nothing transmits until you choose RESUME.",
         "Libraries list each device family A\u2013Z by the name on screen; JUMP A-Z (landscape button, portrait RUN ALL line) opens a letter grid.",
-        "Settings > MORE > SCREEN & TOUCH: calibrate landscape or portrait touch, then a 5-target touch test shows how far off taps land.",
+        "Settings is now a grouped menu (Appearance / Display & Power / Testing / System); Testing adds a RAW-TX CONFIRM gate before deauth/evil-twin frames; System > Screen & Touch calibrates touch with a 5-target test.",
         "Backlight 20\u2013100% in five steps; idle dim after 30 s, 1 or 5 min; optional dimming during long tests (the waking tap never hits STOP).",
         "First-run tour on a fresh board (three pages); replay any time from HELP > SHOW THE TOUR.",
         "Battery: upstream SquachWatch's LiPo table, measured with the radio idle; the header shows USB + bolt when it guesses USB power (TX sag, plug jump, 4.2 V pin) and NONE with no cell fitted.",

@@ -513,23 +513,46 @@
     }
     if(screen==='SETTINGS'){
       const br=['20%','40%','60%','80%','100%'],an=['SLOW','NORMAL','FAST'],
-        tm=['OFF','30 SECONDS','1 MINUTE','5 MINUTES'];
-      const d=state.device||{brightness:4,animation:1,timeout:0,inverted:false,theme:0,font:1,settingsMore:false};
-      if(d.settingsMore){
-        const themes=['VAPOR','OCEAN','SUNSET'];
-        p.text(10,24,'SETTINGS / DISPLAY',C.vaporPink,2);
+        tm=['OFF','30 SECONDS','1 MINUTE','5 MINUTES'],themes=['VAPOR','OCEAN','SUNSET'],
+        sc=['ALL CASES','NEW SINCE 369','POSITIVES ONLY'];
+      const d=state.device||{brightness:4,animation:1,timeout:0,inverted:false,theme:0,font:1,
+        settingsGroup:0,rawTxConfirm:true,sweepScope:0};
+      const g=d.settingsGroup||0;
+      if(g===0){ // landing
+        p.text(10,24,'SETTINGS',C.vaporPink,2);
+        menuRow(p,46,'APPEARANCE','THEME, TEXT SIZE, PANEL INVERT');
+        menuRow(p,85,'DISPLAY & POWER','BACKLIGHT, ANIMATION, IDLE DIM');
+        menuRow(p,124,'TESTING','RAW-TX CONFIRM, SWEEP SCOPE');
+        menuRow(p,163,'SYSTEM','IDENTITY, SCREEN & TOUCH, BATTERY');
+        footer(p,'BACK','','');return true;
+      }
+      if(g===1){ // appearance
+        p.text(10,24,'SETTINGS / APPEARANCE',C.vaporPink,2);
         menuRow(p,46,'THEME: '+themes[d.theme],'TAP TO CYCLE COLORS');
         menuRow(p,85,d.font?'TEXT SIZE: STANDARD':'TEXT SIZE: COMPACT','TAP TO CHANGE LIST TYPE');
-        menuRow(p,124,'SYNTHETIC IDENTITY','SEE LAST ACTUALLY TRANSMITTED MAC');
-        menuRow(p,163,'SCREEN & TOUCH','CALIBRATE, TOUCH TEST, DIM DURING TESTS');
-        footer(p,'BACK','< PREV','HELP');return true;
+        menuRow(p,124,'PANEL INVERT: '+(d.inverted?'ON':'OFF'),'BOARD-SPECIFIC DISPLAY POLARITY');
+        footer(p,'BACK','','');return true;
       }
-      p.text(10,24,'HANDHELD SETTINGS',C.vaporPink,2);
-      menuRow(p,46,'BACKLIGHT: '+br[d.brightness],'TAP TO CYCLE BRIGHTNESS');
-      menuRow(p,85,'ANIMATION: '+an[d.animation],'TAP TO CYCLE FRAME RATE');
-      menuRow(p,124,'IDLE DIM: '+tm[d.timeout],'WAKE TOUCH NEVER STARTS A TEST');
-      menuRow(p,163,'PANEL INVERT: '+(d.inverted?'ON':'OFF'),'BOARD-SPECIFIC DISPLAY POLARITY');
-      footer(p,'BACK','MORE >','BATTERY');return true;
+      if(g===2){ // display & power
+        p.text(10,24,'SETTINGS / DISPLAY & POWER',C.vaporPink,2);
+        menuRow(p,46,'BACKLIGHT: '+br[d.brightness],'TAP TO CYCLE BRIGHTNESS');
+        menuRow(p,85,'ANIMATION: '+an[d.animation],'TAP TO CYCLE FRAME RATE');
+        menuRow(p,124,'IDLE DIM: '+tm[d.timeout],'WAKE TOUCH NEVER STARTS A TEST');
+        footer(p,'BACK','','');return true;
+      }
+      if(g===3){ // testing
+        p.text(10,24,'SETTINGS / TESTING',C.vaporPink,2);
+        menuRow(p,46,'RAW-TX CONFIRM: '+((d.rawTxConfirm===false)?'OFF':'ON'),'ASK BEFORE DEAUTH / EVIL-TWIN TX');
+        menuRow(p,85,'SWEEP SCOPE: '+sc[d.sweepScope||0],'DEFAULT RANGE FOR RUN ALL');
+        p.text(12,150,'RAW TX: SHIELDED, OWN-NETWORK ONLY',C.yellow);
+        footer(p,'BACK','','');return true;
+      }
+      // system
+      p.text(10,24,'SETTINGS / SYSTEM',C.vaporPink,2);
+      menuRow(p,46,'SYNTHETIC IDENTITY','SEE LAST ACTUALLY TRANSMITTED MAC');
+      menuRow(p,85,'SCREEN & TOUCH','CALIBRATE, TOUCH TEST, DIM DURING TESTS');
+      menuRow(p,124,'BATTERY','CALIBRATE BATTERY READING');
+      footer(p,'BACK','','HELP');return true;
     }
     // v1.3 screens: the device draws the detail; the mirror shows where you are.
     const simple={RESUME:['UNFINISHED RUN',['A suite did not finish (power loss or reset).',

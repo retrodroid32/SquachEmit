@@ -51,12 +51,14 @@ test('settings parse and show 5 brightness levels and 4 idle-dim times',()=>{
   assert.match(controller,/UI LIBROWS BEGIN/);
   const lib=native.prepare(cases);
   const model=native.parse(state('SETTINGS'));
-  model.device={brightness:0,animation:1,timeout:3,inverted:false,theme:0,font:1,settingsMore:false};
+  // BACKLIGHT and IDLE DIM live in the Display & Power group (settingsGroup 2).
+  model.device={brightness:0,animation:1,timeout:3,inverted:false,theme:0,font:1,settingsGroup:2};
   const {ctx,texts}=canvas();
   native.render(ctx,model,lib,23000);
   assert.ok(texts.includes('BACKLIGHT: 20%'));
   assert.ok(texts.includes('IDLE DIM: 5 MINUTES'));
-  model.device.settingsMore=true;
+  // SCREEN & TOUCH is in the System group (settingsGroup 4).
+  model.device.settingsGroup=4;
   const more=canvas();native.render(more.ctx,model,lib,23000);
   assert.ok(more.texts.includes('SCREEN & TOUCH'));
 });

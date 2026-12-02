@@ -59,7 +59,9 @@ int main(){
         src=(ROOT/"src"/"cyd32_ui.cpp").read_text(encoding="utf-8")
         fixture=(ROOT/"tools"/"readme_capture"/"include"/"Preferences.h").read_text(encoding="utf-8")
         self.assertIn("BatteryCalibration",src)
-        self.assertIn('footer("BACK","MORE >","BATTERY");',src)
+        # Battery is reached from Settings > System now, not a page footer.
+        self.assertIn('menuRow(124,"BATTERY","CALIBRATE BATTERY READING");',src)
+        self.assertIn('openSettingsSubmenu(Screen::BatteryCalibration)',src)
         self.assertIn("void batteryCalibrationScreen(){",src)
         self.assertIn("Cyd32UiAction touchBatteryCalibration(int x,int y){",src)
         self.assertIn('setBatteryOffsetMv(0);',src)
