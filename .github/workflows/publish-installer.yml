@@ -61,7 +61,11 @@ jobs:
           root.mkdir(exist_ok=True)
           def api(url):
               return json.loads(subprocess.check_output(['gh','api',url],text=True))
-          runs=api(f'repos/{repo}/actions/workflows/ci.yml/runs?per_page=100&status=success')['workflow_runs']
+          # NOTE: do not use &status=success here. GitHub's status-filtered run
+          # index lags hours behind, so it silently omits the newest successful
+          # runs and the publisher serves a stale build. Fetch unfiltered (fresh)
+          # and rely on the conclusion=='success' check in the loop below.
+          runs=api(f'repos/{repo}/actions/workflows/ci.yml/runs?per_page=100')['workflow_runs']
           sources=[]
           seen=set()
           source_profiles={}
