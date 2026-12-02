@@ -538,6 +538,7 @@
         menuRow(p,46,'BACKLIGHT: '+br[d.brightness],'TAP TO CYCLE BRIGHTNESS');
         menuRow(p,85,'ANIMATION: '+an[d.animation],'TAP TO CYCLE FRAME RATE');
         menuRow(p,124,'IDLE DIM: '+tm[d.timeout],'WAKE TOUCH NEVER STARTS A TEST');
+        menuRow(p,163,'SCREEN: '+(d.portrait?'PORTRAIT':'LANDSCAPE'),'TAP TO ROTATE (RECALIBRATES TOUCH)');
         footer(p,'BACK','','');return true;
       }
       if(g===3){ // testing

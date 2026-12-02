@@ -1175,7 +1175,7 @@ void diagnosticsScreen(){
   lcd.fillScreen(kBg);titleBar();
   label(14,25,"DEVICE DIAGNOSTICS",kVaporPink,2);
   diagValues();lastDiagAt=millis();
-  footer("MENU","REFRESH","HOME");
+  footer("BACK","REFRESH","HOME");
 }
 
 
@@ -1463,6 +1463,8 @@ void settingsScreen(){
     menuRow(85,line,"TAP TO CYCLE FRAME RATE");
     snprintf(line,sizeof(line),"IDLE DIM: %s",kIdleNames[screenTimeout]);
     menuRow(124,line,"WAKE TOUCH NEVER STARTS A TEST");
+    snprintf(line,sizeof(line),"SCREEN: %s",portraitMode?"PORTRAIT":"LANDSCAPE");
+    menuRow(163,line,"TAP TO ROTATE (RECALIBRATES TOUCH)");
     footer("BACK","","");return;
   }
   if(settingsGroup==SG_TESTING){
@@ -1508,7 +1510,7 @@ const char* const menuHints[kMenuEntries]={
  "HEAP, RADIO, UPTIME","DISPLAY, ROTATION, THEME","COSTUMES AND ANIMATION",
  "FIRMWARE UPDATE STATUS","DRIVER EVENTS","USAGE AND SAFETY","BOOT AND TOUCH","TEN SCENES"};
 void mainMenuScreen(){
-  lcd.fillScreen(kBg);titleBar();label(13,25,"SQUACHEMIT / MENU",kVaporPink,2);
+  lcd.fillScreen(kBg);titleBar();
   for(uint8_t i=0;i<4;++i){
     const uint8_t n=menuPage*4+i;
     if(n<kMenuEntries)menuRow(46+i*39,menuTitles[n],menuHints[n]);
@@ -2301,6 +2303,7 @@ Cyd32UiAction touchSettings(int x,int y){
         if(row==0){brightnessLevel=(brightnessLevel+1)%5;applyBrightness();persistUiSettings();}
         else if(row==1){animationLevel=(animationLevel+1)%3;persistUiSettings();}
         else if(row==2){screenTimeout=(screenTimeout+1)%4;persistUiSettings();}
+        else if(row==3){rotateCurrentScreen();return Cyd32UiAction::None;} // toggles portrait/landscape + persists
         break;
       case SG_TESTING:
         if(row==0){rawTxConfirm=!rawTxConfirm;persistUiSettings();}
@@ -2763,6 +2766,7 @@ void portraitPage(const char* active,uint32_t remaining,bool suite){
         if(i==0){head="BACKLIGHT";sub=kBrightNames[brightnessLevel];}
         else if(i==1){head="ANIMATION";sub=an[animationLevel];}
         else if(i==2){head="IDLE DIM";sub=kIdleNames[screenTimeout];}
+        else if(i==3){head="SCREEN";sub=portraitMode?"PORTRAIT":"LANDSCAPE";}
       }else if(settingsGroup==SG_TESTING){
         if(i==0){head="RAW-TX CONFIRM";sub=rawTxConfirm?"ON":"OFF";}
         else if(i==1){head="SWEEP SCOPE";sub=sc[sweepScope];}
