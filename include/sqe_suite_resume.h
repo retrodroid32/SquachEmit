@@ -30,11 +30,12 @@ struct Record {
 static_assert(sizeof(Record) == 16, "NVS record layout is fixed");
 
 inline Record make(int category, size_t next, unsigned done, unsigned total,
-                   size_t catalogCount, uint32_t catalogHash) {
+                   size_t catalogCount, uint32_t catalogHash, uint8_t scope = 0) {
   Record r{};
   r.magic = kMagic;
   r.version = kVersion;
   r.category = (int8_t)(category < 0 ? -1 : category);
+  r.reserved = scope;  // Sweep Scope so a resumed run filters identically
   r.next = (uint16_t)next;
   r.done = (uint16_t)done;
   r.total = (uint16_t)total;

@@ -483,9 +483,18 @@ Screen suiteConfirmReturn=Screen::Home;
 unsigned suiteProgressPos=0,suiteProgressTotal=0;
 uint32_t suiteProgressEtaSec=0;
 constexpr uint32_t kSuiteGapTenths=24; // main.cpp kSuiteGapMs (2.4 s)
+// Count the cases a RUN ALL would send for a category under the current
+// Sweep Scope. Mirrors main.cpp's suiteIncludes() so the confirm screen's
+// count and time match the actual run.
 size_t suiteCaseCount(int8_t cat){
-  if(cat<0)return kScenarioCount;
-  return deviceCategoryCaseCount(static_cast<DeviceCategory>(cat));
+  size_t n=0;
+  for(size_t i=0;i<kScenarioCount;++i){
+    if(cat>=0&&static_cast<int>(deviceCategory(kScenarios[i]))!=cat)continue;
+    if(!SqeSweepScope::includesScenario(kScenarios[i],sweepScope))continue;
+    if(sweepScope==SqeSweepScope::Favorites&&!isFavorite(i))continue;
+    ++n;
+  }
+  return n;
 }
 uint32_t suiteMinutes(size_t cases){
   const uint32_t tenths=(uint32_t)cases*(durationSeconds*10u+kSuiteGapTenths);
@@ -3818,6 +3827,8 @@ void cyd32UiStreamState(const char* activeId,uint32_t remainingMs,
 }
 size_t cyd32UiFavoriteCount(){return favoriteCount();}
 int cyd32UiSuiteCategory(){return suiteRequestCategory;}
+uint8_t cyd32UiSweepScope(){return sweepScope;}
+bool cyd32UiIsFavorite(size_t index){return isFavorite(index);}
 void cyd32UiOfferResume(int cat,unsigned done,unsigned total){
   resumeOffered=total>0&&done<total;
   if(!resumeOffered)return;

@@ -177,7 +177,7 @@ class CydUxFeatureTests(unittest.TestCase):
 
     def test_main_suite_category_and_progress(self):
         main = (ROOT / "src/main.cpp").read_text(encoding="utf-8")
-        self.assertIn("startSuite(cyd32UiSuiteCategory());", main)
+        self.assertIn("startSuite(cyd32UiSuiteCategory(), cyd32UiSweepScope());", main)
         self.assertIn("cyd32UiSetSuiteProgress(g_suiteDone, g_suiteTotal, left / 1000u);", main)
         self.assertIn("while (g_suiteNext < kScenarioCount && !suiteIncludes(g_suiteNext)) ++g_suiteNext;", main)
         self.assertIn('Serial.println("STATE,SUITE_START");', main)  # unchanged for parsers

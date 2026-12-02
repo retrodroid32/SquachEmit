@@ -63,6 +63,7 @@ static uint32_t g_playlistAt=0;
 static size_t g_suiteNext = 0;
 // -1 = whole catalog; otherwise only cases in this DeviceCategory.
 static int g_suiteCategory = -1;
+static uint8_t g_suiteScope = 0; // SqeSweepScope value for the active run
 static unsigned g_suiteDone = 0, g_suiteTotal = 0;
 static uint32_t g_suiteAt = 0;
 
@@ -75,7 +76,7 @@ static SqeResume::Record g_resumeOffer{};
 static const char* kResumeNs = "sqesuite";
 static void saveResume(size_t next, unsigned done) {
   const SqeResume::Record r = SqeResume::make(g_suiteCategory, next, done, g_suiteTotal,
-                                              kScenarioCount, sqeCatalogHash());
+                                              kScenarioCount, sqeCatalogHash(), g_suiteScope);
   Preferences nvs;
   if (nvs.begin(kResumeNs, false)) {
     g_resumeSaved = nvs.putBytes("rec", &r, sizeof(r)) == sizeof(r);
@@ -635,20 +636,46 @@ static void cancelAll() {
   Serial.println("STATE,IDLE");
 }
 
+// Sweep Scope is a CYD-only setting; non-CYD boards always run the full scope
+// and have no favorites, so the cyd32Ui* symbols are compiled out there.
+static uint8_t currentSweepScope() {
+#if defined(SQE_CYD32)
+  return cyd32UiSweepScope();
+#else
+  return SqeSweepScope::All;
+#endif
+}
+static bool scopeFavorite(size_t i) {
+#if defined(SQE_CYD32)
+  return cyd32UiIsFavorite(i);
+#else
+  (void)i; return false;
+#endif
+}
 static bool suiteIncludes(size_t i) {
-  return g_suiteCategory < 0 ||
-         static_cast<int>(deviceCategory(kScenarios[i])) == g_suiteCategory;
+  if (!(g_suiteCategory < 0 ||
+        static_cast<int>(deviceCategory(kScenarios[i])) == g_suiteCategory)) return false;
+  if (!SqeSweepScope::includesScenario(kScenarios[i], g_suiteScope)) return false;
+  if (g_suiteScope == SqeSweepScope::Favorites && !scopeFavorite(i)) return false;
+  return true;
 }
 
 // One entry point for serial SUITE, the CYD confirm screen and the C5 button.
-static void startSuite(int category) {
+// scope is a SqeSweepScope value limiting which cases run (ALL by default).
+static void startSuite(int category, uint8_t scope) {
   cancelAll();
   dropResumeOffer();
   clearResume();
   if (category >= (int)kDeviceCategoryCount) category = -1;
   g_suiteCategory = category;
+  g_suiteScope = scope;
   g_suiteTotal = 0;
   for (size_t i = 0; i < kScenarioCount; ++i) if (suiteIncludes(i)) ++g_suiteTotal;
+  if (g_suiteTotal == 0) { // nothing matches this category+scope: do not start
+    Serial.printf("SUITE,EMPTY,%s\n", category < 0 ? "ALL" :
+                  deviceCategoryName(static_cast<DeviceCategory>(category)));
+    return;
+  }
   g_suite = true;
   g_suiteNext = 0;
   g_suiteDone = 0;
@@ -658,10 +685,14 @@ static void startSuite(int category) {
                 deviceCategoryName(static_cast<DeviceCategory>(category)), g_suiteTotal);
 }
 
-static unsigned suiteSize(int category) {
+static unsigned suiteSize(int category, uint8_t scope) {
   unsigned n = 0;
-  for (size_t i = 0; i < kScenarioCount; ++i)
-    if (category < 0 || static_cast<int>(deviceCategory(kScenarios[i])) == category) ++n;
+  for (size_t i = 0; i < kScenarioCount; ++i) {
+    if (!(category < 0 || static_cast<int>(deviceCategory(kScenarios[i])) == category)) continue;
+    if (!SqeSweepScope::includesScenario(kScenarios[i], scope)) continue;
+    if (scope == SqeSweepScope::Favorites && !scopeFavorite(i)) continue;
+    ++n;
+  }
   return n;
 }
 static const char* suiteName(int category) {
@@ -679,7 +710,7 @@ static void loadResumeOffer() {
   if (!found) return;
   g_resumeSaved = true;  // present in NVS; DISCARD or a new suite erases it
   if (!SqeResume::usable(r, kScenarioCount, sqeCatalogHash(), kDeviceCategoryCount,
-                         suiteSize(r.category))) {
+                         suiteSize(r.category, r.reserved))) {
     Serial.println("SUITE,RESUME_RECORD_STALE,DISCARDED");
     clearResume();
     return;
@@ -697,7 +728,7 @@ static void resumeSuite() {
   if (!g_resumeOffered) { Serial.println("ERROR,no_suite_to_resume"); return; }
   if (g_active || g_suite) { Serial.println("ERROR,RESUME_REQUIRES_IDLE"); return; }
   const SqeResume::Record r = g_resumeOffer;
-  startSuite(r.category);  // also clears the old record and the offer
+  startSuite(r.category, r.reserved);  // also clears the old record and the offer
   g_suiteNext = r.next;
   g_suiteDone = r.done;
   Serial.printf("STATE,SUITE_RESUMED,%u,%u\n", (unsigned)r.done, (unsigned)r.total);
@@ -1029,14 +1060,14 @@ static void command(String cmd) {
                   (unsigned long)left, g_suite ? "SUITE" : "MANUAL");
     return;
   }
-  if (cmd.equalsIgnoreCase("SUITE")) { startSuite(-1); return; }
+  if (cmd.equalsIgnoreCase("SUITE")) { startSuite(-1, currentSweepScope()); return; }
   if (cmd.equalsIgnoreCase("RESUME")) { resumeSuite(); return; }
   if (cmd.equalsIgnoreCase("RESUME DISCARD")) { discardResume(); return; }
   if (cmd.startsWith("SUITE ") || cmd.startsWith("suite ")) {
     String which = cmd.substring(6); which.trim();
     const int category = suiteCategoryFromText(which);
     if (category < 0) { Serial.println("ERROR,unknown_category (e.g. SUITE AXON)"); return; }
-    startSuite(category);
+    startSuite(category, currentSweepScope());
     return;
   }
   if (cmd.startsWith("RUN ") || cmd.startsWith("run ")) {
@@ -1243,7 +1274,7 @@ void loop() {
         Serial.println("UI,SUITE_IGNORED_WHILE_BUSY");
         break;
       }
-      startSuite(cyd32UiSuiteCategory());
+      startSuite(cyd32UiSuiteCategory(), cyd32UiSweepScope());
       break;
     case Cyd32UiAction::Resume:
       if(g_active||g_suite||g_playlist){Serial.println("UI,RESUME_IGNORED_WHILE_BUSY");break;}
@@ -1264,7 +1295,7 @@ void loop() {
     case C5UiAction::Stop: cancelAll(); break;
     case C5UiAction::Suite:
       if(g_active||g_suite){Serial.println("UI,SUITE_IGNORED_WHILE_BUSY");break;}
-      startSuite(-1);
+      startSuite(-1, SqeSweepScope::All);
       break;
     default: break;
   }

@@ -99,3 +99,24 @@ inline size_t deviceCategoryCaseCount(DeviceCategory category) {
     if(deviceCategory(kScenarios[i])==category)++count;
   return count;
 }
+
+// Sweep Scope limits which cases a full RUN ALL sends. The Testing settings
+// group sets it; the confirm-screen count and the suite run must agree, so
+// both go through this one predicate. Favorites depends on per-device state
+// (the UI's starred bitmap), so it is decided by the scenario here only up to
+// returning true -- the caller ANDs the favorite bit when scope==Favorites.
+namespace SqeSweepScope {
+enum : uint8_t { All=0, Raw=1, Wifi=2, Ble=3, Positives=4, Favorites=5 };
+inline bool isWifiKind(Kind k){
+  return k==Kind::WifiAp||k==Kind::WifiRemoteId||k==Kind::WifiRaw;
+}
+inline bool includesScenario(const Scenario& s, uint8_t scope){
+  switch(scope){
+    case Raw:       return s.kind==Kind::WifiRaw;
+    case Wifi:      return isWifiKind(s.kind);
+    case Ble:       return !isWifiKind(s.kind);
+    case Positives: return strcmp(s.expected,"NONE")!=0;
+    default:        return true; // All, and Favorites (caller adds the bit)
+  }
+}
+}

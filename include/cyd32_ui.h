@@ -47,6 +47,10 @@ void cyd32UiSetPlaylistState(bool running,bool paused,unsigned index,unsigned to
 // Category chosen on the RUN ALL confirm screen for the latest Suite action
 // (-1 = whole catalog; otherwise a DeviceCategory index).
 int cyd32UiSuiteCategory();
+// Sweep Scope (SqeSweepScope value) chosen in Settings > Testing, and the
+// starred-case bit, so main.cpp filters a RUN ALL to the selected scope.
+uint8_t cyd32UiSweepScope();
+bool cyd32UiIsFavorite(size_t index);
 // Suite position (1-based case number within the run), run size and a
 // rough time-left estimate; total 0 hides the progress display.
 void cyd32UiSetSuiteProgress(unsigned position,unsigned total,uint32_t etaSeconds);
