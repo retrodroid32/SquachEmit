@@ -514,7 +514,7 @@
     if(screen==='SETTINGS'){
       const br=['20%','40%','60%','80%','100%'],an=['SLOW','NORMAL','FAST'],
         tm=['OFF','30 SECONDS','1 MINUTE','5 MINUTES'],themes=['VAPOR','OCEAN','SUNSET'],
-        sc=['ALL CASES','NEW SINCE 369','POSITIVES ONLY'];
+        sc=['ALL CASES','RAW FRAMES','WIFI ONLY','BLE ONLY','POSITIVES','FAVORITES'];
       const d=state.device||{brightness:4,animation:1,timeout:0,inverted:false,theme:0,font:1,
         settingsGroup:0,rawTxConfirm:true,sweepScope:0};
       const g=d.settingsGroup||0;

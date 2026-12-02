@@ -122,7 +122,7 @@ uint8_t settingsGroup=SG_LANDING;
 // Testing group: gate accidental raw 802.11 TX (deauth/evil-twin) behind a
 // confirm, and remember a default sweep scope. Both persist to NVS.
 bool rawTxConfirm=true;              // ON: WifiRaw cases ask before transmitting
-uint8_t sweepScope=0;               // 0 ALL, 1 NEW SINCE 369, 2 POSITIVES (saved pref)
+uint8_t sweepScope=0;               // 0 ALL,1 RAW FRAMES,2 WIFI,3 BLE,4 POSITIVES,5 FAVORITES (saved pref)
 Screen rawConfirmReturn=Screen::Home; // where CANCEL on the raw-TX gate goes back to
 Cyd32UiAction runOrConfirm();         // gates WifiRaw cases behind rawTxConfirmScreen
 bool openedFromMainMenu=false;
@@ -1460,7 +1460,7 @@ void settingsScreen(){
     label(10,24,"SETTINGS / TESTING",kVaporPink,2);
     snprintf(line,sizeof(line),"RAW-TX CONFIRM: %s",rawTxConfirm?"ON":"OFF");
     menuRow(46,line,"ASK BEFORE DEAUTH / EVIL-TWIN TX");
-    const char* sc[]={"ALL CASES","NEW SINCE 369","POSITIVES ONLY"};
+    const char* sc[]={"ALL CASES","RAW FRAMES","WIFI ONLY","BLE ONLY","POSITIVES","FAVORITES"};
     snprintf(line,sizeof(line),"SWEEP SCOPE: %s",sc[sweepScope]);
     menuRow(85,line,"DEFAULT RANGE FOR RUN ALL");
     label(12,150,"RAW TX: SHIELDED, OWN-NETWORK ONLY",kYellow);
@@ -2295,7 +2295,7 @@ Cyd32UiAction touchSettings(int x,int y){
         break;
       case SG_TESTING:
         if(row==0){rawTxConfirm=!rawTxConfirm;persistUiSettings();}
-        else if(row==1){sweepScope=(sweepScope+1)%3;persistUiSettings();}
+        else if(row==1){sweepScope=(sweepScope+1)%6;persistUiSettings();}
         break;
       case SG_SYSTEM:
         if(row==0)openSettingsSubmenu(Screen::Identity);
@@ -2740,7 +2740,7 @@ void portraitPage(const char* active,uint32_t remaining,bool suite){
     }else if(screen==Screen::Settings){
       const char* an[]={"SLOW","NORMAL","FAST"};
       static const char* theme[]={"VAPOR","OCEAN","SUNSET"};
-      static const char* sc[]={"ALL CASES","NEW SINCE 369","POSITIVES ONLY"};
+      static const char* sc[]={"ALL CASES","RAW FRAMES","WIFI ONLY","BLE ONLY","POSITIVES","FAVORITES"};
       if(settingsGroup==SG_LANDING){
         static const char* g[]={"APPEARANCE","DISPLAY & POWER","TESTING","SYSTEM"};
         static const char* gs[]={"THEME, TEXT SIZE, INVERT","BACKLIGHT, ANIMATION, DIM",
