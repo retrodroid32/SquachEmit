@@ -10,23 +10,23 @@
   },
   "builds": {
     "cyd32-st7798": {
-      "title": "SquachEmit v1.3.0-dev CYD 3.2 LAB \u2014 399 RF Cases, Resume, A\u2013Z Jump & Touch Test",
-      "version": "v1.3.0-dev LAB \u00b7 MAINLINE \u00b7 399 cases",
-      "summary": "v1.3.0-dev LAB on top of the v1.2.0 release: an interrupted suite can RESUME after power loss (never on its own), libraries are A\u2013Z by name with JUMP A-Z, Settings > SCREEN & TOUCH adds landscape calibration, a 5-target touch test and dimming during tests, 5 brightness levels and longer idle-dim times, a first-run tour (replay from HELP), and a battery % on upstream's LiPo table that says USB when it guesses USB power. 399 bounded synthetic cases; physical receiver validation pending. SHA-256 multi-part CYD 3.2 flashing.",
+      "title": "SquachEmit v1.3.0-dev CYD 3.2 LAB — 399 Cases, Raw 802.11, Grouped Settings + Raw-TX Gate",
+      "version": "v1.3.0-dev LAB · MAINLINE · 399 cases",
+      "summary": "v1.3.0-dev LAB — 399 bounded synthetic cases. New: raw 802.11 detector fixtures (Flock probe requests, pwnagotchi beacon, evil-twin pair, bounded explicit-start deauth/disassoc burst), BLE tracker service-data, and gap-probe negatives. Settings regrouped into Appearance / Display & Power / Testing / System; Testing adds a RAW-TX CONFIRM gate before deauth/evil-twin frames and a Sweep Scope that limits RUN ALL; Display & Power adds screen rotation. Keeps RESUME after power loss, A–Z JUMP and the 5-target touch test. Receiver validation pending; SHA-256 multi-part CYD 3.2 flashing.",
       "highlights": [
         "RESUME: if power drops mid-suite, the next boot offers RESUME / LATER / DISCARD (serial RESUME too) and re-sends the case that was cut off. Nothing transmits until you choose RESUME.",
-        "Libraries list each device family A\u2013Z by the name on screen; JUMP A-Z (landscape button, portrait RUN ALL line) opens a letter grid.",
+        "Libraries list each device family A–Z by the name on screen; JUMP A-Z (landscape button, portrait RUN ALL line) opens a letter grid.",
         "Settings is now a grouped menu (Appearance / Display & Power / Testing / System); Testing adds a RAW-TX CONFIRM gate before deauth/evil-twin frames; System > Screen & Touch calibrates touch with a 5-target test.",
-        "Backlight 20\u2013100% in five steps; idle dim after 30 s, 1 or 5 min; optional dimming during long tests (the waking tap never hits STOP).",
+        "Backlight 20–100% in five steps; idle dim after 30 s, 1 or 5 min; optional dimming during long tests (the waking tap never hits STOP).",
         "First-run tour on a fresh board (three pages); replay any time from HELP > SHOW THE TOUR.",
         "Battery: upstream SquachWatch's LiPo table, measured with the radio idle; the header shows USB + bolt when it guesses USB power (TX sag, plug jump, 4.2 V pin) and NONE with no cell fitted.",
         "New families: raw 802.11 fixtures (Flock probes, pwnagotchi, evil-twin pair, bounded explicit-start deauth/disassoc burst), BLE tracker service-data + Flock GATT/name, and gap probes stock SquachWatch does NOT flag (NONE). LAB; receiver pass/fail pending."
       ]
     },
     "c5-waveshare-28": {
-      "title": "SquachEmit v1.3.0-dev Waveshare ESP32-C5 2.8 LAB \u2014 399 RF Cases, Resume After Power Loss",
-      "version": "v1.3.0-dev LAB \u00b7 MAINLINE \u00b7 399 cases",
-      "summary": "v1.3.0-dev LAB on top of the v1.2.0 release: a suite cut short by power loss or a reset is reported at boot (SUITE,RESUMABLE) and continues with serial RESUME, re-sending the case that was cut off; RESUME DISCARD forgets it. Nothing transmits on boot. 399 bounded synthetic cases; physical receiver validation pending. SHA-256 multi-part flashing for Waveshare ESP32-C5 2.8.",
+      "title": "SquachEmit v1.3.0-dev Waveshare ESP32-C5 2.8 LAB — 399 Cases incl. Raw 802.11 Fixtures",
+      "version": "v1.3.0-dev LAB · MAINLINE · 399 cases",
+      "summary": "v1.3.0-dev LAB — 399 bounded synthetic cases. New: raw 802.11 detector fixtures (Flock probe requests, pwnagotchi beacon, evil-twin pair, bounded explicit-start deauth/disassoc burst) plus BLE tracker service-data and gap-probe negatives, alongside the existing RESUME-after-power-loss suite. Nothing transmits on boot. Receiver validation pending; SHA-256 multi-part flashing for Waveshare ESP32-C5 2.8.",
       "highlights": [
         "Serial RESUME continues an interrupted suite from the case that was cut off; RESUME DISCARD forgets it; boot only reports it.",
         "A finished, stopped or replaced suite leaves nothing behind; only a power loss or reset can be resumed.",
@@ -37,9 +37,9 @@
       ]
     },
     "s3-devkit": {
-      "title": "SquachEmit v1.3.0-dev ESP32-S3 DevKit LAB \u2014 399 RF Cases, Resume After Power Loss",
-      "version": "v1.3.0-dev LAB \u00b7 MAINLINE \u00b7 399 cases",
-      "summary": "v1.3.0-dev LAB on top of the v1.2.0 release: a suite cut short by power loss or a reset is reported at boot (SUITE,RESUMABLE) and continues with serial RESUME, re-sending the case that was cut off; RESUME DISCARD forgets it. Nothing transmits on boot. 399 bounded synthetic cases; physical receiver validation pending. SHA-256 multi-part flashing for ESP32-S3 DevKit.",
+      "title": "SquachEmit v1.3.0-dev ESP32-S3 DevKit LAB — 399 Cases incl. Raw 802.11 Fixtures",
+      "version": "v1.3.0-dev LAB · MAINLINE · 399 cases",
+      "summary": "v1.3.0-dev LAB — 399 bounded synthetic cases. New: raw 802.11 detector fixtures (Flock probe requests, pwnagotchi beacon, evil-twin pair, bounded explicit-start deauth/disassoc burst) plus BLE tracker service-data and gap-probe negatives, alongside the existing RESUME-after-power-loss suite. Nothing transmits on boot. Receiver validation pending; SHA-256 multi-part flashing for ESP32-S3 DevKit.",
       "highlights": [
         "Serial RESUME continues an interrupted suite from the case that was cut off; RESUME DISCARD forgets it; boot only reports it.",
         "A finished, stopped or replaced suite leaves nothing behind; only a power loss or reset can be resumed.",
