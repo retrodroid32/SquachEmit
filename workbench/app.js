@@ -37,7 +37,7 @@
   var transmitting=false;
   var batch={active:false,queue:[],index:0,completed:0,current:null,
     duration:8,gap:5,timer:null,endTimer:null,failures:0,unverified:0,
-    receiverLogUnavailable:false,evidenceRetryIndex:-1,
+    receiverLogUnavailable:false,evidenceRetries:0,
     paused:false,pauseRequested:false,
     message:'Ready to start'};
   var emitterWrites=Promise.resolve();
@@ -679,8 +679,8 @@
   }
   function startBatchStep(){
     if(!batch.active||batch.paused||batch.pauseRequested)return;
-    if(!devices.emitter.port||!devices.receiver.port){
-      endBatch('Automation stopped: device disconnected.',true);return;
+    if(!devices.emitter.port||!devices.receiver.port||!ui.authorization.checked){
+      endBatch('Automation stopped: USB disconnected or test authorization withdrawn.',true);return;
     }
     if(batch.index>=batch.queue.length){
       endBatch('Automation complete: '+batch.completed+' / '+batch.queue.length+
@@ -699,13 +699,35 @@
     chooseCase();
     batch.message='CASE '+(batch.index+1)+' / '+batch.queue.length+
       '\n'+core.signalName(c)+'\n'+c.id+
+      '\nAttempt '+(batch.evidenceRetries+1)+' / '+5+
       '\nSquachWatch expected: '+c.expected+'\n'+
       (batch.receiverLogUnavailable?'UNVERIFIED MODE: receiver LOG unsupported/unavailable':
         'Preparing receiver baseline…');
     updateBatchUi();
     void run(true);
   }
-  function advanceBatch(reason,failed,requestStop){
+  // One shared four-retry budget per case, regardless of category or failure type.
+  function retryBatchAttempt(reason){
+    if(!batch.active||!batch.current||batch.evidenceRetries>=4||
+       !devices.emitter.port||!devices.receiver.port||!ui.authorization.checked)return false;
+    if(batch.endTimer!==null){clearTimeout(batch.endTimer);batch.endTimer=null;}
+    batch.evidenceRetries++;
+    batch.current=null;devices.receiver.preRun=null;
+    batch.message=reason+'; retry '+batch.evidenceRetries+' / 4 after cooldown (attempt '+
+      (batch.evidenceRetries+1)+' / 5). Previous trials retained.';
+    if(batch.pauseRequested){
+      batch.paused=true;batch.pauseRequested=false;
+      batch.message+='\nPaused before retry; resume continues this case.';
+      updateButtons();return true;
+    }
+    updateButtons();
+    batch.timer=setTimeout(function(){
+      batch.timer=null;
+      if(batch.active&&!batch.paused)startBatchStep();
+    },Math.max(batch.gap,3)*1000);
+    return true;
+  }
+  function advanceBatch(reason,failed,requestStop,recoverable){
     if(!batch.active||!batch.current)return;
     runToken++; // cancel stale asynchronous preflight before any next case
     var last=batch.current;
@@ -717,6 +739,12 @@
     // substantially fewer transmitted trials in the exported CSV.
     if(failed){
       batch.failures++;
+      // Only retry when no RF was sent, or a terminal firmware event proves
+      // the previous attempt is finished. Ambiguous RUN/END timeouts halt.
+      if(recoverable){
+        cancelRunAck();transmitting=false;
+        if(retryBatchAttempt(reason+' for '+last.id))return;
+      }
       endBatch('AUTOMATION HALTED at case '+(batch.index+1)+' / '+
         batch.queue.length+' ('+last.id+'): '+reason+
         '. This signal is NOT counted as complete. The checkpoint retains '+
@@ -727,7 +755,7 @@
     last.finished=true;
     if(batch.endTimer!==null){clearTimeout(batch.endTimer);batch.endTimer=null;}
     if(!last.verifiedReceiver)batch.unverified++;
-    batch.evidenceRetryIndex=-1;
+    batch.evidenceRetries=0;
     batch.completed++;batch.index++;batch.current=null;
     saveBatchCheckpoint();
     // Missing BEGIN/END is not evidence that RF was never on. Request an
@@ -774,7 +802,11 @@
     if(current.finished||current.settling||(current.begun&&current.seq!==event.seq)||
        (!current.begun&&event.event!=='ERROR'))return;
     if(event.event!=='END'||event.status!=='ok'){
-      advanceBatch('Transmitter '+event.event+' '+(event.status||'unknown'),true,false);return;
+      // Installed firmware emits radio_start_failed then tears the radio down;
+      // terminal END is emitted after stopTx. Operator stop/interruption is not retried.
+      const recoverable=(event.event==='ERROR'&&event.status==='radio_start_failed')||
+        (event.event==='END'&&event.status!=='stopped'&&event.status!=='interrupted');
+      advanceBatch('Transmitter '+event.event+' '+(event.status||'unknown'),true,false,recoverable);return;
     }
     current.settling=true;
     if(batch.endTimer!==null){clearTimeout(batch.endTimer);batch.endTimer=null;}
@@ -782,30 +814,19 @@
       t.id===event.id&&t.seq===event.seq&&t.emission==='ok');
     function finishEvidence(){
       if(!batch.active||batch.current!==current)return;
-      current.verifiedReceiver=!!(trial&&core.status(trial,catalog)!=='UNTESTED'&&
-        core.status(trial,catalog)!=='EXCLUDED');
-      // Retry incomplete LOG transport or a positive case without a verified
-      // exact-MAC hit, even when LOG snapshots arrived normally. Never infer
-      // NONE from silence and never replace the original trial in the ledger.
-      const missingTransport=!!(trial&&(!trial._baseline||!trial._logSnapshots));
+      const result=trial?core.status(trial,catalog):'UNTESTED';
+      current.verifiedReceiver=result!=='UNTESTED'&&result!=='EXCLUDED';
+      const passed=result==='TP'||result==='TN';
+      // A verified, correctly classified hit missing only a firmware SHA is
+      // an administrative issue, not a reason to retransmit. All genuine
+      // failed/incorrect/unverified results otherwise share the retry budget.
       const expected=(catalog[current.id]||{}).expected;
-      const missingPositive=!!(expected&&expected!=='NONE'&&(!trial||!trial._autoHit));
-      if(!batch.receiverLogUnavailable&&!current.verifiedReceiver&&(missingTransport||missingPositive)&&
-         batch.evidenceRetryIndex!==batch.index&&!batch.pauseRequested&&
-         devices.emitter.port&&devices.receiver.port&&ui.authorization.checked){
-        batch.evidenceRetryIndex=batch.index;
-        batch.current=null;devices.receiver.preRun=null;
-        batch.message=(missingTransport?'Incomplete receiver LOG for ':'No verified exact-MAC detection for ')+current.id+
-          '; retrying once after cooldown. Original trial retained.';
-        updateButtons();
-        batch.timer=setTimeout(function(){
-          batch.timer=null;
-          if(batch.active&&!batch.paused)startBatchStep();
-        },Math.max(batch.gap,3)*1000);
-        return;
-      }
-      advanceBatch('Transmitter END ok'+(current.verifiedReceiver?
-        '; receiver verified':'; receiver UNTESTED'),false,false);
+      const shaOnly=result==='UNTESTED'&&trial&&trial._autoHit&&
+        trial.window==='complete'&&trial.observed===expected&&
+        /firmware SHA/i.test(core.pendingReason(trial,catalog));
+      if(!batch.receiverLogUnavailable&&!passed&&!shaOnly&&
+         retryBatchAttempt('Receiver '+result+' for '+current.id))return;
+      advanceBatch('Transmitter END ok; receiver '+result+' after '+(batch.evidenceRetries+1)+' attempt(s)',false,false);
     }
     if(batch.receiverLogUnavailable||(trial&&trial._autoHit)){
       finishEvidence();return;
@@ -911,7 +932,7 @@
       if(!window.confirm('Run '+queue.length+' signals sequentially while attended?'+
         ' STOP cancels the remaining tests. Export the CSV to save results.'))return;
       clearBatchTimers();
-      batch.queue=queue;batch.index=0;batch.completed=0;batch.failures=0;batch.unverified=0;batch.evidenceRetryIndex=-1;
+      batch.queue=queue;batch.index=0;batch.completed=0;batch.failures=0;batch.unverified=0;batch.evidenceRetries=0;
       batch.duration=duration;batch.gap=gap;batch.active=true;batch.current=null;
       batch.trialStart=trials.length; // summary covers this run's trials only
       batch.paused=false;batch.pauseRequested=false;saveBatchCheckpoint();
@@ -1252,7 +1273,7 @@
       if(!supported||!supported.has(c.id)){
         runProgress(!supported?'Emitter LIST unavailable; no RF sent.':
           'Selected case is unsupported by connected emitter; no RF sent.');
-        if(fromBatch)advanceBatch('Firmware catalog unsupported or unavailable',true,true);
+        if(fromBatch)advanceBatch('Firmware catalog unsupported or unavailable',true,true,!supported);
         return;
       }
       var receiver=devices.receiver,baseline=null;
@@ -1579,7 +1600,7 @@
     const cp=readBatchCheckpoint();if(!cp)return;
     if(!window.confirm('Resume '+(cp.ids.length-cp.index)+' cases? Previous receiver observations are not restored. Confirm authorized attended testing.'))return;
     batch.queue=cp.ids.map(id=>catalog[id]);batch.index=cp.index;batch.completed=cp.completed;
-    batch.duration=cp.duration;batch.gap=cp.gap;batch.failures=cp.failures;batch.unverified=cp.unverified;batch.evidenceRetryIndex=-1;
+    batch.duration=cp.duration;batch.gap=cp.gap;batch.failures=cp.failures;batch.unverified=cp.unverified;batch.evidenceRetries=0;
     batch.receiverLogUnavailable=!devices.receiver.lastSnapshot;
     if(batch.receiverLogUnavailable && !window.confirm('Receiver LOG is unavailable. ' +
       'Resume this checkpoint as TRANSMITTER-ONLY / UNVERIFIED?'))return;
@@ -1619,7 +1640,7 @@
     if(!liveLogsPaused)scheduleLogViews();
   });
   ui.exportRawLogs.addEventListener('click',function(){
-    var out=['SquachEmit Workbench R14.57 raw serial logs · '+new Date().toISOString()];
+    var out=['SquachEmit Workbench R14.58 raw serial logs · '+new Date().toISOString()];
     ['emitter','receiver'].forEach(function(role){
       var d=devices[role];
       out.push('\n--- '+role.toUpperCase()+' (earlier characters discarded: '+(d.raw?d.raw.dropped:0)+') ---\n'+rawText(d,RAW_LOG_LIMIT));
