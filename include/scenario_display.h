@@ -34,7 +34,7 @@ inline bool sqeOuiFriendlyName(const Scenario& s,char* out,size_t cap){
   const char* hex=oui+4;
   // Vendor ends where the provenance wording starts.
   size_t vendorLen=std::strlen(head);
-  const char* cuts[]={" upstream v1.50"," v1.50"," fork-only"};
+  const char* cuts[]={" upstream v1.50"," upstream v1.52"," v1.50"," v1.52"," fork-only"};
   for(const char* cut:cuts){
     const char* at=std::strstr(head,cut);
     if(at&&(size_t)(at-head)<vendorLen)vendorLen=(size_t)(at-head);
@@ -93,6 +93,13 @@ inline void scenarioDeviceName(const Scenario& s,char* out,size_t cap){
     name="Flock Penguin";
   }else if(std::strcmp(id,"WIFI-NEG-FLOCKHART")==0){
     name="Flock Safety control";
+  }else if(sqeStarts(id,"BLE-CAMERA-")){
+    name=std::strstr(id,"ARLO")?"Arlo camera (BLE ID)":
+         std::strstr(id,"HIKVISION")?"Hikvision camera (BLE ID)":
+         std::strstr(id,"GOPRO")?"GoPro camera (BLE ID)":
+         std::strstr(id,"YI")?"Yi camera (BLE ID)":"Camera (BLE ID)";
+  }else if(std::strcmp(id,"BLE-META-HEYCYAN")==0){
+    name="HeyCyan camera glasses";
   }else if(sqeStarts(id,"BLE-META-")){
     name=std::strstr(id,"LUXOTTICA")?"Ray-Ban / Luxottica":
          std::strstr(id,"SNAP")?"Snap Spectacles":

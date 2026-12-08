@@ -12,6 +12,7 @@
 #include "dji_oui_lab.h"
 #include "uav_vendor_oui_lab.h"
 #include "squach_v150_oui_lab.h"
+#include "squach_v152_oui_lab.h"
 #include "squach_v150_oui_extended.h"
 #include "squach_fork_oui_lab.h"
 #include "squach_ext_oui_lab.h"
@@ -145,7 +146,7 @@ static bool deriveIdentity(const Scenario* s, bool wifi, uint8_t out[6]) {
   const bool vendorPrefix = wifi && (SquachDjiOuiLab::find(s->id) ||
       SquachUavVendorLab::find(s->id) || SquachV150OuiLab::find(s->id) ||
       SquachV150OuiExtended::find(s->id) || SquachForkOuiLab::find(s->id) ||
-      SquachExtOuiLab::find(s->id));
+      SquachExtOuiLab::find(s->id) || SquachV152OuiLab::find(s->id));
   if (vendorPrefix) SquachIdentity::vendorSuffix(efuse, out);
   // The 37 original UAS OUI, 22 v1.50 and 10 fork-only fixtures
   // use source-pinned vendor prefixes; other cases remain LAA/static random.
@@ -167,6 +168,9 @@ static bool deriveIdentity(const Scenario* s, bool wifi, uint8_t out[6]) {
   }
   if (wifi && SquachExtOuiLab::find(s->id)) {
     if (!SquachExtOuiLab::apply(s->id,out)) return false;
+  }
+  if (wifi && SquachV152OuiLab::find(s->id)) {
+    if (!SquachV152OuiLab::apply(s->id,out)) return false;
   }
   SquachIdentity::text(out, g_address);
   return true;
@@ -527,6 +531,10 @@ static bool advertiseBle(const Scenario* s) {
         // not key on it; flock-you does.
         ok=data.setCompleteServices(
             NimBLEUUID("00001530-1212-efde-1523-785feabcd123"));
+      } else if (!strcmp(s->id,"BLE-META-HEYCYAN")) {
+        // HeyCyan camera glasses 128-bit service, new in SquachWatch v1.52.0.
+        ok=data.setCompleteServices(
+            NimBLEUUID("7905fff0-b5ce-4e99-a40f-4b1e122d00d0"));
       } else if (!strcmp(s->id,"BLE-TILE-SVCDATA") ||
                  !strcmp(s->id,"BLE-GOOGLE-SVCDATA") ||
                  !strcmp(s->id,"BLE-SAMSUNG-SVCDATA")) {
@@ -758,7 +766,8 @@ static bool isOuiOnly(const Scenario* s) {
                SquachV150OuiLab::find(s->id)!=nullptr ||
                SquachForkOuiLab::find(s->id)!=nullptr ||
                SquachV150OuiExtended::find(s->id)!=nullptr ||
-               SquachExtOuiLab::find(s->id)!=nullptr);
+               SquachExtOuiLab::find(s->id)!=nullptr ||
+               SquachV152OuiLab::find(s->id)!=nullptr);
 }
 // CYD 3.2 time selection controls touchscreen RUN and every SUITE case.
 // Other boards keep their existing 12-second default.

@@ -46,6 +46,8 @@ inline DeviceCategory deviceCategory(const Scenario& s) {
     if(strstr(id,"CAM-"))return DeviceCategory::Cameras;
     return DeviceCategory::General;
   }
+  // Camera BLE company-ID fixtures route to the camera family.
+  if(startsWith(id,"BLE-CAMERA"))return DeviceCategory::Cameras;
   // Negative and malformed fixtures stay with the device family they test.
   if(startsWith(id,"RID-") || startsWith(id,"OUI-") ||
      strcmp(id,"BLE-DRONE")==0 ||

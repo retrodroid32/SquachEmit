@@ -63,6 +63,7 @@
       if(id.includes('CAM-'))return CAT.CAMERAS;
       return CAT.GENERAL;
     }
+    if(/^BLE-CAMERA/.test(id))return CAT.CAMERAS;
     if(/^RID-|^OUI-|^BLE-DRONE$|^BLE-NEG-DRONE-UUID$/.test(id))return CAT.DRONES;
     if(/^BLE-AXON|^WIFI-AXON|^WIFI-NEG-AXON-NOHYPHEN$/.test(id))return CAT.AXON;
     if(/^BLE-FLOCK|^WIFI-FLOCK|^BLE-NEG-PENGUIN-9$|^BLE-NEG-BARE9$|^WIFI-NEG-FLOCKHART$/.test(id))return CAT.FLOCK;
@@ -279,6 +280,10 @@
     if(/^BLE-FLOCK-|^WIFI-FLOCK|^BLE-NEG-BARE9$/.test(id))return 'Flock Safety';
     if(id==='BLE-NEG-PENGUIN-9')return 'Flock Penguin';
     if(id==='WIFI-NEG-FLOCKHART')return 'Flock Safety control';
+    if(/^BLE-CAMERA-/.test(id))return id.includes('ARLO')?'Arlo camera (BLE ID)':
+      id.includes('HIKVISION')?'Hikvision camera (BLE ID)':id.includes('GOPRO')?'GoPro camera (BLE ID)':
+      id.includes('YI')?'Yi camera (BLE ID)':'Camera (BLE ID)';
+    if(id==='BLE-META-HEYCYAN')return 'HeyCyan camera glasses';
     if(/^BLE-META-/.test(id))return id.includes('LUXOTTICA')?'Ray-Ban / Luxottica':
       id.includes('SNAP')?'Snap Spectacles':id.includes('UUID')?'Ray-Ban Meta':'Meta';
     if(/^BLE-RAVEN|^BLE-NEG-RAVEN/.test(id))return 'Raven';

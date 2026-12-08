@@ -52,7 +52,7 @@ int main(){
   assert(screen==Screen::SuiteConfirm);
   show(Screen::SuiteConfirm);
   { std::string t=drawn();char want[40];snprintf(want,sizeof want,"RUN ALL %u CASES?",(unsigned)kScenarioCount);
-    assert(has(t,want));assert(has(t,"ABOUT 96 MIN"));assert(has(t,"CANCEL"));assert(has(t,"START")); }
+    assert(has(t,want));assert(has(t,"ABOUT 102 MIN"));assert(has(t,"CANCEL"));assert(has(t,"START")); }
   assert(tap(50,225)==Cyd32UiAction::None);assert(screen==Screen::Home);
   assert(tap(265,225)==Cyd32UiAction::None);
   assert(tap(265,225)==Cyd32UiAction::Suite);
@@ -202,7 +202,7 @@ int main(){for(size_t i=0;i<kScenarioCount;++i){const char* id=kScenarios[i].id;
                            check=True, capture_output=True, text=True)
             rows = [l.split("\t") for l in subprocess.run(
                 [str(folder / "n")], check=True, capture_output=True, text=True).stdout.splitlines()]
-        self.assertEqual(len(rows), 143)
+        self.assertEqual(len(rows), 163)
         names = [n for _, n in rows]
         self.assertEqual(len(set(names)), len(names))
         for cid, name in rows:

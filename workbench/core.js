@@ -401,9 +401,16 @@
       device='Flock Safety';method=desc;
     } else if(id.startsWith('WIFI-FLOCK')) {
       device='Flock Safety';method=desc;
+    } else if(id.startsWith('BLE-CAMERA-')) {
+      device=id==='BLE-CAMERA-ARLO'?'Arlo camera':
+        id==='BLE-CAMERA-HIKVISION'?'Hikvision camera':
+        id==='BLE-CAMERA-YI'?'Yi camera':
+        id==='BLE-CAMERA-GOPRO'?'GoPro camera':'Camera';
+      method='synthetic BLE manufacturer advertisement; company ID only, no device authentication';
     } else if(id.startsWith('BLE-META-')) {
       device=id==='BLE-META-LUXOTTICA'?'Luxottica / Ray-Ban':
         id==='BLE-META-SNAP'?'Snap Spectacles':
+        id==='BLE-META-HEYCYAN'?'HeyCyan camera glasses':
         id==='BLE-META-UUID'?'Ray-Ban Meta':'Meta';
       method=desc;
     } else if(id.startsWith('BLE-RAVEN')) {
@@ -548,6 +555,7 @@
       if(id.includes('CAM-'))return CAT.CAMERAS;
       return CAT.GENERAL;
     }
+    if(/^BLE-CAMERA/.test(id))return CAT.CAMERAS;
     if(/^RID-|^OUI-|^BLE-DRONE$|^BLE-NEG-DRONE-UUID$/.test(id))return CAT.DRONES;
     if(/^BLE-AXON|^WIFI-AXON|^WIFI-NEG-AXON-NOHYPHEN$/.test(id))return CAT.AXON;
     if(/^BLE-FLOCK|^WIFI-FLOCK|^BLE-NEG-PENGUIN-9$|^BLE-NEG-BARE9$|^WIFI-NEG-FLOCKHART$/.test(id))return CAT.FLOCK;

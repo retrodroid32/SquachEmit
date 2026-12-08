@@ -3589,5 +3589,230 @@
     "description": "Bounded broadcast deauth/disassoc burst from the synthetic test MAC; validates the deauth-flood recogniser",
     "code": 6,
     "text": null
+  },
+  {
+    "id": "V150-OUI-CAMERA-00651E",
+    "carrier": "WIFI",
+    "kind": "WifiAp",
+    "expected": "CAMERA",
+    "description": "Amcrest upstream v1.52 OUI 00651E | SYNTHETIC; MAC only; no device authentication",
+    "code": 6,
+    "text": "SQE-V152-00651E"
+  },
+  {
+    "id": "V150-OUI-CAMERA-ACCC8E",
+    "carrier": "WIFI",
+    "kind": "WifiAp",
+    "expected": "CAMERA",
+    "description": "Axis upstream v1.52 OUI ACCC8E | SYNTHETIC; MAC only; no device authentication",
+    "code": 6,
+    "text": "SQE-V152-ACCC8E"
+  },
+  {
+    "id": "V150-OUI-CAMERA-000131",
+    "carrier": "WIFI",
+    "kind": "WifiAp",
+    "expected": "CAMERA",
+    "description": "Bosch upstream v1.52 OUI 000131 | SYNTHETIC; MAC only; no device authentication",
+    "code": 6,
+    "text": "SQE-V152-000131"
+  },
+  {
+    "id": "V150-OUI-CAMERA-08EDED",
+    "carrier": "WIFI",
+    "kind": "WifiAp",
+    "expected": "CAMERA",
+    "description": "Dahua upstream v1.52 OUI 08EDED | SYNTHETIC; MAC only; no device authentication",
+    "code": 6,
+    "text": "SQE-V152-08EDED"
+  },
+  {
+    "id": "V150-OUI-CAMERA-0CA64C",
+    "carrier": "WIFI",
+    "kind": "WifiAp",
+    "expected": "CAMERA",
+    "description": "EZVIZ upstream v1.52 OUI 0CA64C | SYNTHETIC; MAC only; no device authentication",
+    "code": 6,
+    "text": "SQE-V152-0CA64C"
+  },
+  {
+    "id": "V150-OUI-CAMERA-001BD8",
+    "carrier": "WIFI",
+    "kind": "WifiAp",
+    "expected": "CAMERA",
+    "description": "FLIR upstream v1.52 OUI 001BD8 | SYNTHETIC; MAC only; no device authentication",
+    "code": 6,
+    "text": "SQE-V152-001BD8"
+  },
+  {
+    "id": "V150-OUI-CAMERA-0013E2",
+    "carrier": "WIFI",
+    "kind": "WifiAp",
+    "expected": "CAMERA",
+    "description": "GeoVision upstream v1.52 OUI 0013E2 | SYNTHETIC; MAC only; no device authentication",
+    "code": 6,
+    "text": "SQE-V152-0013E2"
+  },
+  {
+    "id": "V150-OUI-CAMERA-044169",
+    "carrier": "WIFI",
+    "kind": "WifiAp",
+    "expected": "CAMERA",
+    "description": "GoPro upstream v1.52 OUI 044169 | SYNTHETIC; MAC only; no device authentication",
+    "code": 6,
+    "text": "SQE-V152-044169"
+  },
+  {
+    "id": "V150-OUI-CAMERA-70B9BB",
+    "carrier": "WIFI",
+    "kind": "WifiAp",
+    "expected": "CAMERA",
+    "description": "Hankvision upstream v1.52 OUI 70B9BB | SYNTHETIC; MAC only; no device authentication",
+    "code": 6,
+    "text": "SQE-V152-70B9BB"
+  },
+  {
+    "id": "V150-OUI-CAMERA-000918",
+    "carrier": "WIFI",
+    "kind": "WifiAp",
+    "expected": "CAMERA",
+    "description": "Hanwha upstream v1.52 OUI 000918 | SYNTHETIC; MAC only; no device authentication",
+    "code": 6,
+    "text": "SQE-V152-000918"
+  },
+  {
+    "id": "V150-OUI-CAMERA-607EA4",
+    "carrier": "WIFI",
+    "kind": "WifiAp",
+    "expected": "CAMERA",
+    "description": "Imilab upstream v1.52 OUI 607EA4 | SYNTHETIC; MAC only; no device authentication",
+    "code": 6,
+    "text": "SQE-V152-607EA4"
+  },
+  {
+    "id": "V150-OUI-CAMERA-001F54",
+    "carrier": "WIFI",
+    "kind": "WifiAp",
+    "expected": "CAMERA",
+    "description": "Lorex upstream v1.52 OUI 001F54 | SYNTHETIC; MAC only; no device authentication",
+    "code": 6,
+    "text": "SQE-V152-001F54"
+  },
+  {
+    "id": "V150-OUI-CAMERA-0003C5",
+    "carrier": "WIFI",
+    "kind": "WifiAp",
+    "expected": "CAMERA",
+    "description": "Mobotix upstream v1.52 OUI 0003C5 | SYNTHETIC; MAC only; no device authentication",
+    "code": 6,
+    "text": "SQE-V152-0003C5"
+  },
+  {
+    "id": "V150-OUI-CAMERA-18B430",
+    "carrier": "WIFI",
+    "kind": "WifiAp",
+    "expected": "CAMERA",
+    "description": "Nest upstream v1.52 OUI 18B430 | SYNTHETIC; MAC only; no device authentication",
+    "code": 6,
+    "text": "SQE-V152-18B430"
+  },
+  {
+    "id": "V150-OUI-CAMERA-EC71DB",
+    "carrier": "WIFI",
+    "kind": "WifiAp",
+    "expected": "CAMERA",
+    "description": "Reolink upstream v1.52 OUI EC71DB | SYNTHETIC; MAC only; no device authentication",
+    "code": 6,
+    "text": "SQE-V152-EC71DB"
+  },
+  {
+    "id": "V150-OUI-CAMERA-BC51FE",
+    "carrier": "WIFI",
+    "kind": "WifiAp",
+    "expected": "CAMERA",
+    "description": "Swann upstream v1.52 OUI BC51FE | SYNTHETIC; MAC only; no device authentication",
+    "code": 6,
+    "text": "SQE-V152-BC51FE"
+  },
+  {
+    "id": "V150-OUI-CAMERA-3CDA6D",
+    "carrier": "WIFI",
+    "kind": "WifiAp",
+    "expected": "CAMERA",
+    "description": "Tiandy upstream v1.52 OUI 3CDA6D | SYNTHETIC; MAC only; no device authentication",
+    "code": 6,
+    "text": "SQE-V152-3CDA6D"
+  },
+  {
+    "id": "V150-OUI-CAMERA-14BA88",
+    "carrier": "WIFI",
+    "kind": "WifiAp",
+    "expected": "CAMERA",
+    "description": "Uniview upstream v1.52 OUI 14BA88 | SYNTHETIC; MAC only; no device authentication",
+    "code": 6,
+    "text": "SQE-V152-14BA88"
+  },
+  {
+    "id": "V150-OUI-CAMERA-0002D1",
+    "carrier": "WIFI",
+    "kind": "WifiAp",
+    "expected": "CAMERA",
+    "description": "Vivotek upstream v1.52 OUI 0002D1 | SYNTHETIC; MAC only; no device authentication",
+    "code": 6,
+    "text": "SQE-V152-0002D1"
+  },
+  {
+    "id": "V150-OUI-CAMERA-5870C6",
+    "carrier": "WIFI",
+    "kind": "WifiAp",
+    "expected": "CAMERA",
+    "description": "Yi upstream v1.52 OUI 5870C6 | SYNTHETIC; MAC only; no device authentication",
+    "code": 6,
+    "text": "SQE-V152-5870C6"
+  },
+  {
+    "id": "BLE-CAMERA-ARLO",
+    "carrier": "BLE",
+    "kind": "BleManufacturer",
+    "expected": "CAMERA",
+    "description": "Arlo camera company ID 0x0C19; synthetic BLE advertisement",
+    "code": 3097,
+    "text": null
+  },
+  {
+    "id": "BLE-CAMERA-HIKVISION",
+    "carrier": "BLE",
+    "kind": "BleManufacturer",
+    "expected": "CAMERA",
+    "description": "Hikvision camera company ID 0x0E25; synthetic BLE advertisement",
+    "code": 3621,
+    "text": null
+  },
+  {
+    "id": "BLE-CAMERA-YI",
+    "carrier": "BLE",
+    "kind": "BleManufacturer",
+    "expected": "CAMERA",
+    "description": "Yi (Shanghai Xiaoyi) camera company ID 0x05A1; synthetic BLE advertisement",
+    "code": 1441,
+    "text": null
+  },
+  {
+    "id": "BLE-CAMERA-GOPRO",
+    "carrier": "BLE",
+    "kind": "BleManufacturer",
+    "expected": "CAMERA",
+    "description": "GoPro camera company ID 0x02F2; synthetic BLE advertisement",
+    "code": 754,
+    "text": null
+  },
+  {
+    "id": "BLE-META-HEYCYAN",
+    "carrier": "BLE",
+    "kind": "BleUuid",
+    "expected": "META",
+    "description": "HeyCyan camera glasses 128-bit service 7905fff0-b5ce-4e99-a40f-4b1e122d00d0; synthetic BLE advertisement",
+    "code": 0,
+    "text": null
   }
 ]
