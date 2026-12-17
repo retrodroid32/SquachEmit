@@ -361,13 +361,13 @@ V150-OUI-LISTENER-F85C24,,,
 V150-UUID-SKIMMER-1101,,,
 V150-UUID-AXON-FE6C,,,
 V150-UUID-META-FEB8,,,
-OUI-INSPFLIGHT-34B5F32,DRONE,,"User reported detected; receiver latency and serial logs not supplied"
-OUI-ZEROZERO-C863144,DRONE,,"User reported detected; receiver latency and serial logs not supplied"
-FORK-BLE-SKIM-BT04,SKIMMER,,"User reported detected; Freenove popup each skimmer; CYD 2.8 pill after first popup"
-FORK-BLE-SKIM-JDY09,SKIMMER,,"User reported detected; Freenove popup each skimmer; CYD 2.8 pill after first popup"
-FORK-BLE-SKIM-JDY10,SKIMMER,,"User reported detected; Freenove popup each skimmer; CYD 2.8 pill after first popup"
-FORK-BLE-SKIM-JDY17,SKIMMER,,"User reported detected; Freenove popup each skimmer; CYD 2.8 pill after first popup"
-FORK-BLE-SKIM-SPPC,SKIMMER,,"User reported detected; Freenove popup each skimmer; CYD 2.8 pill after first popup"
+OUI-INSPFLIGHT-34B5F32,DRONE,,User reported detected; receiver latency and serial logs not supplied
+OUI-ZEROZERO-C863144,DRONE,,User reported detected; receiver latency and serial logs not supplied
+FORK-BLE-SKIM-BT04,SKIMMER,,User reported detected; Freenove popup each skimmer; CYD 2.8 pill after first popup
+FORK-BLE-SKIM-JDY09,SKIMMER,,User reported detected; Freenove popup each skimmer; CYD 2.8 pill after first popup
+FORK-BLE-SKIM-JDY10,SKIMMER,,User reported detected; Freenove popup each skimmer; CYD 2.8 pill after first popup
+FORK-BLE-SKIM-JDY17,SKIMMER,,User reported detected; Freenove popup each skimmer; CYD 2.8 pill after first popup
+FORK-BLE-SKIM-SPPC,SKIMMER,,User reported detected; Freenove popup each skimmer; CYD 2.8 pill after first popup
 BLE-FLOCK-FSHEX,,,
 BLE-FLOCK-NEG-FSROOM,,,
 BLE-AXON-GAP-GRAYKEY,,,
@@ -423,3 +423,38 @@ BLE-CAMERA-HIKVISION,,,
 BLE-CAMERA-YI,,,
 BLE-CAMERA-GOPRO,,,
 BLE-META-HEYCYAN,,,
+V150-OUI-AXON-0009BC,,,
+V150-OUI-AXON-0016ED,,,
+V150-OUI-AXON-FC019E,,,
+V150-OUI-AXON-9C83BF,,,
+V150-OUI-AXON-48468D,,,
+V150-OUI-AXON-002439,,,
+V150-OUI-ALPR-10746F,,,
+V150-OUI-ALPR-9C862B,,,
+V150-OUI-ALPR-001D4D,,,
+V150-OUI-ALPR-00307E,,,
+V150-OUI-CAMERA-401233,,,
+V150-OUI-CAMERA-0853B1,,,
+V150-OUI-CAMERA-F05582,,,
+V150-OUI-META-98A40E,,,
+V150-OUI-DRONE-14DD48,,,
+V150-OUI-RECORDER-9C06CF,,,
+WIFI-FLOCK-FACTORY-500001,,,
+WIFI-FLOCK-FACTORY-4F0016,,,
+BLE-CAMERA-VERKADA-FD3A,,,
+BLE-CAMERA-VERKADA-FD3B,,,
+BLE-CAMERA-VERKADA-FC2C,,,
+BLE-CAMERA-GOPRO-FEA6,,,
+BLE-CAMERA-GOPRO-FEA5,,,
+BLE-CAMERA-INSTA360-FC2D,,,
+BLE-CAMERA-INSTA360-FC2E,,,
+BLE-CAMERA-INSTA360-FC2F,,,
+BLE-CAMERA-INSTA360-FC30,,,
+BLE-CAMERA-AXIS-0D5B,,,
+BLE-CAMERA-INSTA360-10D7,,,
+BLE-RECORDER-PLAUD,,,
+BLE-HACKER-WARDRIVE-NAME,,,
+BLE-HACKER-IOSESP-NAME,,,
+BLE-HACKER-WDBRIDGE-UUID,,,
+BLE-HACKER-WDLINKED-UUID,,,
+BLE-HACKER-BISCUIT,,,

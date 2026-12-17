@@ -442,6 +442,55 @@ const Scenario kScenarios[] = {
   {"BLE-CAMERA-YI", Kind::BleManufacturer, "CAMERA", "Yi (Shanghai Xiaoyi) camera company ID 0x05A1; synthetic BLE advertisement", 0x05A1, nullptr},
   {"BLE-CAMERA-GOPRO", Kind::BleManufacturer, "CAMERA", "GoPro camera company ID 0x02F2; synthetic BLE advertisement", 0x02F2, nullptr},
   {"BLE-META-HEYCYAN", Kind::BleUuid, "META", "HeyCyan camera glasses 128-bit service 7905fff0-b5ce-4e99-a40f-4b1e122d00d0; synthetic BLE advertisement", 0, nullptr},
+  // ---- SquachWatch v1.54.1 additions: body-cams, plate readers, cameras,
+  // drones, Snap, Flock factory MACs, wardrivers, PLAUD recorder ----
+  // Police body / in-car video maker OUIs -> AXON
+  {"V150-OUI-AXON-0009BC", Kind::WifiAp, "AXON", "BodyWorn (Utility) upstream v1.54 OUI 0009BC | SYNTHETIC; MAC only; no device authentication", 6, "SQE-V154-0009BC"},
+  {"V150-OUI-AXON-0016ED", Kind::WifiAp, "AXON", "BodyWorn (Utility) upstream v1.54 OUI 0016ED | SYNTHETIC; MAC only; no device authentication", 6, "SQE-V154-0016ED"},
+  {"V150-OUI-AXON-FC019E", Kind::WifiAp, "AXON", "VIEVU upstream v1.54 OUI FC019E | SYNTHETIC; MAC only; no device authentication", 6, "SQE-V154-FC019E"},
+  {"V150-OUI-AXON-9C83BF", Kind::WifiAp, "AXON", "PRO-VISION upstream v1.54 OUI 9C83BF | SYNTHETIC; MAC only; no device authentication", 6, "SQE-V154-9C83BF"},
+  {"V150-OUI-AXON-48468D", Kind::WifiAp, "AXON", "Zepcam upstream v1.54 OUI 48468D | SYNTHETIC; MAC only; no device authentication", 6, "SQE-V154-48468D"},
+  {"V150-OUI-AXON-002439", Kind::WifiAp, "AXON", "Digital Barriers upstream v1.54 OUI 002439 | SYNTHETIC; MAC only; no device authentication", 6, "SQE-V154-002439"},
+  // Plate / traffic camera OUIs -> ALPR
+  {"V150-OUI-ALPR-10746F", Kind::WifiAp, "ALPR", "Motorola ALPR upstream v1.54 OUI 10746F | SYNTHETIC; MAC only; no device authentication", 6, "SQE-V154-10746F"},
+  {"V150-OUI-ALPR-9C862B", Kind::WifiAp, "ALPR", "Motorola ALPR upstream v1.54 OUI 9C862B | SYNTHETIC; MAC only; no device authentication", 6, "SQE-V154-9C862B"},
+  {"V150-OUI-ALPR-001D4D", Kind::WifiAp, "ALPR", "Carmen ANPR upstream v1.54 OUI 001D4D | SYNTHETIC; MAC only; no device authentication", 6, "SQE-V154-001D4D"},
+  {"V150-OUI-ALPR-00307E", Kind::WifiAp, "ALPR", "Redflex upstream v1.54 OUI 00307E | SYNTHETIC; MAC only; no device authentication", 6, "SQE-V154-00307E"},
+  // Camera OUIs -> CAMERA
+  {"V150-OUI-CAMERA-401233", Kind::WifiAp, "CAMERA", "Dahua upstream v1.54 OUI 401233 | SYNTHETIC; MAC only; no device authentication", 6, "SQE-V154-401233"},
+  {"V150-OUI-CAMERA-0853B1", Kind::WifiAp, "CAMERA", "EZVIZ upstream v1.54 OUI 0853B1 | SYNTHETIC; MAC only; no device authentication", 6, "SQE-V154-0853B1"},
+  {"V150-OUI-CAMERA-F05582", Kind::WifiAp, "CAMERA", "Insta360 upstream v1.54 OUI F05582 | SYNTHETIC; MAC only; no device authentication", 6, "SQE-V154-F05582"},
+  // Snap Spectacles Wi-Fi prefix -> META
+  {"V150-OUI-META-98A40E", Kind::WifiAp, "META", "Snap upstream v1.54 OUI 98A40E | SYNTHETIC; MAC only; no device authentication", 6, "SQE-V154-98A40E"},
+  // Police / military drone OUIs -> DRONE (Teal B030C8 already covered by
+  // the existing FORK-OUI-DRONE-B030C8 fixture; v1.54.1 only promoted it
+  // from fork-only to mainline, so no new emit case is needed for it.)
+  {"V150-OUI-DRONE-14DD48", Kind::WifiAp, "DRONE", "Shield AI upstream v1.54 OUI 14DD48 | SYNTHETIC; MAC only; no Remote ID; no authentication", 6, "SQE-V154-14DD48"},
+  // PLAUD recorder OUI -> LISTENER (shown as RECORDER)
+  {"V150-OUI-RECORDER-9C06CF", Kind::WifiAp, "LISTENER", "PLAUD upstream v1.54 OUI 9C06CF | SYNTHETIC; MAC only; no device authentication", 6, "SQE-V154-9C06CF"},
+  // Flock QCA9377 factory-default full MACs -> FLOCK (whole address match)
+  {"WIFI-FLOCK-FACTORY-500001", Kind::WifiAp, "FLOCK", "Flock factory-default radio MAC 00:03:7F:50:00:01; synthetic unprovisioned-camera beacon", 1, "FLOCK-FACTORY"},
+  {"WIFI-FLOCK-FACTORY-4F0016", Kind::WifiAp, "FLOCK", "Flock factory-default radio MAC 00:03:7F:4F:00:16; synthetic unprovisioned-camera beacon", 1, "FLOCK-FACTORY"},
+  // Camera 16-bit SIG service UUIDs -> CAMERA
+  {"BLE-CAMERA-VERKADA-FD3A", Kind::BleUuid, "CAMERA", "Verkada camera 16-bit service UUID 0xFD3A; synthetic BLE advertisement", 0xFD3A, nullptr},
+  {"BLE-CAMERA-VERKADA-FD3B", Kind::BleUuid, "CAMERA", "Verkada camera 16-bit service UUID 0xFD3B; synthetic BLE advertisement", 0xFD3B, nullptr},
+  {"BLE-CAMERA-VERKADA-FC2C", Kind::BleUuid, "CAMERA", "Verkada camera 16-bit service UUID 0xFC2C; synthetic BLE advertisement", 0xFC2C, nullptr},
+  {"BLE-CAMERA-GOPRO-FEA6", Kind::BleUuid, "CAMERA", "GoPro camera 16-bit service UUID 0xFEA6; synthetic BLE advertisement", 0xFEA6, nullptr},
+  {"BLE-CAMERA-GOPRO-FEA5", Kind::BleUuid, "CAMERA", "GoPro camera 16-bit service UUID 0xFEA5; synthetic BLE advertisement", 0xFEA5, nullptr},
+  {"BLE-CAMERA-INSTA360-FC2D", Kind::BleUuid, "CAMERA", "Insta360 camera 16-bit service UUID 0xFC2D; synthetic BLE advertisement", 0xFC2D, nullptr},
+  {"BLE-CAMERA-INSTA360-FC2E", Kind::BleUuid, "CAMERA", "Insta360 camera 16-bit service UUID 0xFC2E; synthetic BLE advertisement", 0xFC2E, nullptr},
+  {"BLE-CAMERA-INSTA360-FC2F", Kind::BleUuid, "CAMERA", "Insta360 camera 16-bit service UUID 0xFC2F; synthetic BLE advertisement", 0xFC2F, nullptr},
+  {"BLE-CAMERA-INSTA360-FC30", Kind::BleUuid, "CAMERA", "Insta360 camera 16-bit service UUID 0xFC30; synthetic BLE advertisement", 0xFC30, nullptr},
+  // Camera / recorder 16-bit SIG company IDs
+  {"BLE-CAMERA-AXIS-0D5B", Kind::BleManufacturer, "CAMERA", "Axis camera company ID 0x0D5B; synthetic BLE advertisement", 0x0D5B, nullptr},
+  {"BLE-CAMERA-INSTA360-10D7", Kind::BleManufacturer, "CAMERA", "Insta360 (Arashi Vision) company ID 0x10D7; synthetic BLE advertisement", 0x10D7, nullptr},
+  {"BLE-RECORDER-PLAUD", Kind::BleManufacturer, "LISTENER", "PLAUD recorder company ID 0x0FB2; synthetic BLE advertisement", 0x0FB2, nullptr},
+  // Wardriver HACKER signatures (BLE names + 128-bit bridge UUIDs)
+  {"BLE-HACKER-WARDRIVE-NAME", Kind::BleName, "HACKER", "WardriveESP bridge scan-response name; synthetic BLE advertisement", 0, "WardriveESP-A1B2"},
+  {"BLE-HACKER-IOSESP-NAME", Kind::BleName, "HACKER", "Piglet/WardriveESP legacy iosESP bridge name; synthetic BLE advertisement", 0, "iosESP-A1B2"},
+  {"BLE-HACKER-WDBRIDGE-UUID", Kind::BleUuid, "HACKER", "Wardriver bridge 128-bit service 47686f73-7445-5350-4272-696467655376 (GhostESPBridgeSv); synthetic BLE advertisement", 0, nullptr},
+  {"BLE-HACKER-WDLINKED-UUID", Kind::BleUuid, "HACKER", "Wardriver linked-mode 128-bit service 0547686f-7374-4553-5042-726964675354; synthetic BLE advertisement", 0, nullptr},
+  {"BLE-HACKER-BISCUIT", Kind::BleName, "HACKER", "Biscuit wardriver: name Biscuit plus ESP example 128-bit service 4fafc201-1fb5-459e-8fcc-c5c9c331914b; synthetic BLE advertisement", 0, "Biscuit"},
 };
 const size_t kScenarioCount = sizeof(kScenarios) / sizeof(kScenarios[0]);
 const Scenario* findScenario(const char* id) {

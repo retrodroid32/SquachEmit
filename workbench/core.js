@@ -384,6 +384,13 @@
         device=id.startsWith('RID-WIFI-PARROT')?'Parrot ANAFI / OpenDroneID':'OpenDroneID';
         method=desc+' (synthetic '+(c.carrier==='WIFI'?'Wi-Fi':'BLE')+')';
       }
+    } else if(id==='BLE-HACKER-BISCUIT') {
+      device='Biscuit wardriver';
+      method='advertised BLE name "Biscuit" plus ESP-example 128-bit service UUID';
+    } else if(/^BLE-HACKER-(WARDRIVE|IOSESP|WDBRIDGE|WDLINKED)/.test(id)) {
+      device='WardriveESP / GhostESP';
+      method=/NAME$/.test(id)?'advertised BLE scan-response name':
+        'wardriver bridge 128-bit service UUID';
     } else if(id.startsWith('BLE-HACKER-')) {
       device='Flipper Zero';
       method=id==='BLE-HACKER-NAME'?'advertised BLE name':
@@ -401,12 +408,20 @@
       device='Flock Safety';method=desc;
     } else if(id.startsWith('WIFI-FLOCK')) {
       device='Flock Safety';method=desc;
+    } else if(id==='BLE-RECORDER-PLAUD') {
+      device='PLAUD voice recorder';
+      method='synthetic BLE manufacturer advertisement; company ID 0x0FB2, no device authentication';
     } else if(id.startsWith('BLE-CAMERA-')) {
-      device=id==='BLE-CAMERA-ARLO'?'Arlo camera':
-        id==='BLE-CAMERA-HIKVISION'?'Hikvision camera':
-        id==='BLE-CAMERA-YI'?'Yi camera':
-        id==='BLE-CAMERA-GOPRO'?'GoPro camera':'Camera';
-      method='synthetic BLE manufacturer advertisement; company ID only, no device authentication';
+      device=/ARLO/.test(id)?'Arlo camera':
+        /HIKVISION/.test(id)?'Hikvision camera':
+        /VERKADA/.test(id)?'Verkada camera':
+        /GOPRO/.test(id)?'GoPro camera':
+        /INSTA360/.test(id)?'Insta360 camera':
+        /AXIS/.test(id)?'Axis camera':
+        /YI/.test(id)?'Yi camera':'Camera';
+      method=c.kind==='BleUuid'
+        ?'synthetic BLE service-UUID advertisement; no device authentication'
+        :'synthetic BLE manufacturer advertisement; company ID only, no device authentication';
     } else if(id.startsWith('BLE-META-')) {
       device=id==='BLE-META-LUXOTTICA'?'Luxottica / Ray-Ban':
         id==='BLE-META-SNAP'?'Snap Spectacles':
@@ -514,10 +529,11 @@
   // deviceCategory() (tests/test_desktop_category_parity.py checks every case).
   const CATEGORIES=['ALPR','AXON','CAMERAS / DASHCAMS','DRONES / REMOTE ID',
     'FLOCK','GENERAL / CONTROLS','HACKER DEVICES','IBEACON',
-    'LISTENERS','RAVEN','RING','SERIAL MODULES','SMART GLASSES','TRACKERS'];
+    'LISTENERS','RAVEN','RING','SERIAL MODULES','SMART GLASSES','TRACKERS',
+    'VOICE RECORDERS'];
   const CAT=Object.fromEntries(['ALPR','AXON','CAMERAS','DRONES','FLOCK',
     'GENERAL','HACKER','IBEACON','LISTENERS','RAVEN','RING','SERIAL',
-    'GLASSES','TRACKERS'].map((k,i)=>[k,i]));
+    'GLASSES','TRACKERS','RECORDER'].map((k,i)=>[k,i]));
   function hex565(w){
     w=Number(w)&65535;
     const r=(w>>11)&31,g=(w>>5)&63,b=w&31;
@@ -545,6 +561,7 @@
   }
   function categoryFor(s){
     const id=s.id||'',exp=s.expected||'';
+    if(/RECORDER|PLAUD/.test(id))return CAT.RECORDER;
     if(/^V150-|^FORK-OUI-/.test(id)){
       const byLabel={ALPR:CAT.ALPR,CAMERA:CAT.CAMERAS,LISTENER:CAT.LISTENERS,
         RING:CAT.RING,AXON:CAT.AXON,FLOCK:CAT.FLOCK,DRONE:CAT.DRONES,

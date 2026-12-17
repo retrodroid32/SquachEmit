@@ -1,18 +1,18 @@
 {
   "schema": 1,
-  "scenario_count": 424,
+  "scenario_count": 459,
   "firmware_sources": {
     "SquachEmit.ino": "90b4205813a2f7885bc1e12ce7431eebf7249f45",
-    "include": "86b7cb7551515b3725824dd1f7686c8efb52ce9a",
+    "include": "dc1e9cf80de81ef5302ea54ae0149d4eb948a36a",
     "lib": "bbb71a1b441d98f3ada5d709c4b67a1c3395d161",
     "platformio.ini": "c3ff3725248b4c67d60da6903982515031c501f6",
-    "src": "4d225217e1baa4721442f394d112f26b2253c6f1"
+    "src": "d8846006de36b30b993134dd9234183248bd7419"
   },
   "builds": {
     "cyd32-st7798": {
-      "title": "SquachEmit v1.3.0-dev CYD 3.2 LAB \u2014 424 Cases, Raw 802.11, Grouped Settings + Raw-TX Gate",
-      "version": "v1.3.0-dev LAB \u00b7 MAINLINE \u00b7 424 cases",
-      "summary": "v1.3.0-dev LAB \u2014 424 bounded synthetic cases. v1.52 adds 24 synthetic camera fixtures (20 vendor-OUI Wi-Fi, 4 BLE company-ID) plus HeyCyan glasses; MAC/ID only, no authentication. Also: raw 802.11 fixtures (Flock probes, pwnagotchi, evil-twin, bounded deauth burst), BLE tracker service-data and gap-probe negatives. Settings regrouped (Appearance / Display & Power / Testing / System) with a RAW-TX CONFIRM gate, a Sweep Scope for RUN ALL and screen rotation. RESUME after power loss, A\u2013Z JUMP, 5-target touch test. SHA-256 multi-part CYD 3.2 flashing; receiver validation pending.",
+      "title": "SquachEmit v1.3.0-dev CYD 3.2 LAB \u2014 459 Cases, Raw 802.11, Grouped Settings + Raw-TX Gate",
+      "version": "v1.3.0-dev LAB \u00b7 MAINLINE \u00b7 459 cases",
+      "summary": "v1.3.0-dev LAB \u2014 459 bounded synthetic cases. v1.54.1 adds 35 fixtures: body-cams, plate readers, cameras, Snap, Shield AI, wardrivers, PLAUD recorder (new RECORDER type); MAC/ID only. Also: raw 802.11 fixtures (Flock probes, pwnagotchi, evil-twin, bounded deauth burst), BLE tracker service-data and gap-probe negatives. Settings regrouped (Appearance / Display & Power / Testing / System) with a RAW-TX CONFIRM gate, a Sweep Scope for RUN ALL and screen rotation. RESUME after power loss, A\u2013Z JUMP, 5-target touch test. SHA-256 multi-part CYD 3.2 flashing; receiver validation pending.",
       "highlights": [
         "RESUME: if power drops mid-suite, the next boot offers RESUME / LATER / DISCARD (serial RESUME too) and re-sends the case that was cut off. Nothing transmits until you choose RESUME.",
         "Libraries list each device family A\u2013Z by the name on screen; JUMP A-Z (landscape button, portrait RUN ALL line) opens a letter grid.",
@@ -24,28 +24,28 @@
       ]
     },
     "c5-waveshare-28": {
-      "title": "SquachEmit v1.3.0-dev Waveshare ESP32-C5 2.8 LAB \u2014 424 Cases incl. Raw 802.11 Fixtures",
-      "version": "v1.3.0-dev LAB \u00b7 MAINLINE \u00b7 424 cases",
-      "summary": "v1.3.0-dev LAB \u2014 424 bounded synthetic cases. v1.52 adds 24 synthetic camera fixtures (20 vendor-OUI Wi-Fi, 4 BLE company-ID) plus HeyCyan glasses; MAC/ID only, no authentication. Also: raw 802.11 fixtures (Flock probes, pwnagotchi, evil-twin, bounded deauth burst) plus BLE tracker service-data and gap-probe negatives, alongside the RESUME-after-power-loss suite. Nothing transmits on boot. Receiver validation pending; SHA-256 multi-part flashing for Waveshare ESP32-C5 2.8.",
+      "title": "SquachEmit v1.3.0-dev Waveshare ESP32-C5 2.8 LAB \u2014 459 Cases incl. Raw 802.11 Fixtures",
+      "version": "v1.3.0-dev LAB \u00b7 MAINLINE \u00b7 459 cases",
+      "summary": "v1.3.0-dev LAB \u2014 459 bounded synthetic cases. v1.54.1 adds 35 fixtures: body-cams, plate readers, cameras, Snap, Shield AI, wardrivers, PLAUD recorder (new RECORDER type); MAC/ID only. Also: raw 802.11 fixtures (Flock probes, pwnagotchi, evil-twin, bounded deauth burst) plus BLE tracker service-data and gap-probe negatives, alongside the RESUME-after-power-loss suite. Nothing transmits on boot. Receiver validation pending; SHA-256 multi-part flashing for Waveshare ESP32-C5 2.8.",
       "highlights": [
         "Serial RESUME continues an interrupted suite from the case that was cut off; RESUME DISCARD forgets it; boot only reports it.",
         "A finished, stopped or replaced suite leaves nothing behind; only a power loss or reset can be resumed.",
         "Same catalog check as the Workbench: a saved run is ignored after a firmware update changes the case list.",
         "Boot banner, VERSION and BUILD report v1.3.0-dev and the exact CI commit.",
-        "424 bounded synthetic BLE/Wi-Fi cases; LAB build, physical receiver pass/fail not verified for every case; no automatic RF transmission.",
+        "459 bounded synthetic BLE/Wi-Fi cases; LAB build, physical receiver pass/fail not verified for every case; no automatic RF transmission.",
         "New families: raw 802.11 fixtures (Flock probes, pwnagotchi, evil-twin pair, bounded explicit-start deauth/disassoc burst), BLE tracker service-data + Flock GATT/name, and gap probes stock SquachWatch does NOT flag (NONE)."
       ]
     },
     "s3-devkit": {
-      "title": "SquachEmit v1.3.0-dev ESP32-S3 DevKit LAB \u2014 424 Cases incl. Raw 802.11 Fixtures",
-      "version": "v1.3.0-dev LAB \u00b7 MAINLINE \u00b7 424 cases",
-      "summary": "v1.3.0-dev LAB \u2014 424 bounded synthetic cases. v1.52 adds 24 synthetic camera fixtures (20 vendor-OUI Wi-Fi, 4 BLE company-ID) plus HeyCyan glasses; MAC/ID only, no authentication. Also: raw 802.11 fixtures (Flock probes, pwnagotchi, evil-twin, bounded deauth burst) plus BLE tracker service-data and gap-probe negatives, alongside the RESUME-after-power-loss suite. Nothing transmits on boot. Receiver validation pending; SHA-256 multi-part flashing for ESP32-S3 DevKit.",
+      "title": "SquachEmit v1.3.0-dev ESP32-S3 DevKit LAB \u2014 459 Cases incl. Raw 802.11 Fixtures",
+      "version": "v1.3.0-dev LAB \u00b7 MAINLINE \u00b7 459 cases",
+      "summary": "v1.3.0-dev LAB \u2014 459 bounded synthetic cases. v1.54.1 adds 35 fixtures: body-cams, plate readers, cameras, Snap, Shield AI, wardrivers, PLAUD recorder (new RECORDER type); MAC/ID only. Also: raw 802.11 fixtures (Flock probes, pwnagotchi, evil-twin, bounded deauth burst) plus BLE tracker service-data and gap-probe negatives, alongside the RESUME-after-power-loss suite. Nothing transmits on boot. Receiver validation pending; SHA-256 multi-part flashing for ESP32-S3 DevKit.",
       "highlights": [
         "Serial RESUME continues an interrupted suite from the case that was cut off; RESUME DISCARD forgets it; boot only reports it.",
         "A finished, stopped or replaced suite leaves nothing behind; only a power loss or reset can be resumed.",
         "Same catalog check as the Workbench: a saved run is ignored after a firmware update changes the case list.",
         "Boot banner, VERSION and BUILD report v1.3.0-dev and the exact CI commit.",
-        "424 bounded synthetic BLE/Wi-Fi cases; LAB build, physical receiver pass/fail not verified for every case; no automatic RF transmission.",
+        "459 bounded synthetic BLE/Wi-Fi cases; LAB build, physical receiver pass/fail not verified for every case; no automatic RF transmission.",
         "New families: raw 802.11 fixtures (Flock probes, pwnagotchi, evil-twin pair, bounded explicit-start deauth/disassoc burst), BLE tracker service-data + Flock GATT/name, and gap probes stock SquachWatch does NOT flag (NONE)."
       ]
     }

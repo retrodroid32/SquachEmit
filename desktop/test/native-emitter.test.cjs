@@ -24,7 +24,7 @@ test('R7 category assignment and menu order follow authoritative CYD32 category 
   // checked against compiled firmware in tests/test_desktop_category_parity.py.
   const idx=name=>native.CATEGORIES.indexOf(name);
   assert.equal(lib.count,cases.length);
-  assert.equal(lib.groups.length,14);
+  assert.equal(lib.groups.length,15);
   assert.equal(lib.groups.reduce((n,rows)=>n+rows.length,0),cases.length);
   assert.equal(native.categoryFor({id:'RID-DJI-MINI4PRO'}),idx('DRONES / REMOTE ID'));
   assert.equal(native.categoryFor({id:'BLE-FLOCK-MFG'}),idx('FLOCK'));
@@ -32,8 +32,8 @@ test('R7 category assignment and menu order follow authoritative CYD32 category 
   assert.equal(native.categoryFor({id:'BLE-NEG-DRONE-UUID'}),idx('DRONES / REMOTE ID'));
   assert.equal(native.categoryFor({id:'BLE-AIRTAG'}),idx('TRACKERS'));
   assert.equal(native.categoryFor({id:'V150-X',expected:'ALPR'}),idx('ALPR'));
-  assert.ok(native.parse('UI STATE 1 LIBRARY 13 0 3 BLE-AIRTAG 12 IDLE 0 0 1 NONE NONE 0 22000'));
-  assert.equal(native.parse('UI STATE 1 LIBRARY 14 0 0 BLE-AIRTAG 12 IDLE 0 0 1 NONE NONE 0 22000'),null);
+  assert.ok(native.parse('UI STATE 1 LIBRARY 14 0 3 BLE-AIRTAG 12 IDLE 0 0 1 NONE NONE 0 22000'));
+  assert.equal(native.parse('UI STATE 1 LIBRARY 15 0 0 BLE-AIRTAG 12 IDLE 0 0 1 NONE NONE 0 22000'),null);
   assert.ok(native.parse('UI STATE 1 MENU 0 0 0 BLE-AIRTAG 12 IDLE 0 0 1 NONE NONE 0 22000'));
   for(const group of lib.groups){
     assert.deepEqual(group.map(x=>x.id),group.map(x=>x.id).sort(),

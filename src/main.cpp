@@ -13,6 +13,7 @@
 #include "uav_vendor_oui_lab.h"
 #include "squach_v150_oui_lab.h"
 #include "squach_v152_oui_lab.h"
+#include "squach_v154_oui_lab.h"
 #include "squach_v150_oui_extended.h"
 #include "squach_fork_oui_lab.h"
 #include "squach_ext_oui_lab.h"
@@ -146,7 +147,8 @@ static bool deriveIdentity(const Scenario* s, bool wifi, uint8_t out[6]) {
   const bool vendorPrefix = wifi && (SquachDjiOuiLab::find(s->id) ||
       SquachUavVendorLab::find(s->id) || SquachV150OuiLab::find(s->id) ||
       SquachV150OuiExtended::find(s->id) || SquachForkOuiLab::find(s->id) ||
-      SquachExtOuiLab::find(s->id) || SquachV152OuiLab::find(s->id));
+      SquachExtOuiLab::find(s->id) || SquachV152OuiLab::find(s->id) ||
+      SquachV154OuiLab::find(s->id));
   if (vendorPrefix) SquachIdentity::vendorSuffix(efuse, out);
   // The 37 original UAS OUI, 22 v1.50 and 10 fork-only fixtures
   // use source-pinned vendor prefixes; other cases remain LAA/static random.
@@ -171,6 +173,9 @@ static bool deriveIdentity(const Scenario* s, bool wifi, uint8_t out[6]) {
   }
   if (wifi && SquachV152OuiLab::find(s->id)) {
     if (!SquachV152OuiLab::apply(s->id,out)) return false;
+  }
+  if (wifi && SquachV154OuiLab::find(s->id)) {
+    if (!SquachV154OuiLab::apply(s->id,out)) return false;
   }
   SquachIdentity::text(out, g_address);
   return true;
@@ -535,6 +540,16 @@ static bool advertiseBle(const Scenario* s) {
         // HeyCyan camera glasses 128-bit service, new in SquachWatch v1.52.0.
         ok=data.setCompleteServices(
             NimBLEUUID("7905fff0-b5ce-4e99-a40f-4b1e122d00d0"));
+      } else if (!strcmp(s->id,"BLE-HACKER-WDBRIDGE-UUID")) {
+        // Wardriver phone-bridge 128-bit service (GhostESPBridgeSv), new in
+        // SquachWatch v1.54.1. WardriveESP / GhostESP / Piglet all advertise it.
+        ok=data.setCompleteServices(
+            NimBLEUUID("47686f73-7445-5350-4272-696467655376"));
+      } else if (!strcmp(s->id,"BLE-HACKER-WDLINKED-UUID")) {
+        // Wardriver linked-mode 128-bit service (name dropped while a phone
+        // is attached), new in SquachWatch v1.54.1.
+        ok=data.setCompleteServices(
+            NimBLEUUID("0547686f-7374-4553-5042-726964675354"));
       } else if (!strcmp(s->id,"BLE-TILE-SVCDATA") ||
                  !strcmp(s->id,"BLE-GOOGLE-SVCDATA") ||
                  !strcmp(s->id,"BLE-SAMSUNG-SVCDATA")) {
@@ -545,7 +560,17 @@ static bool advertiseBle(const Scenario* s) {
       } else ok = data.setCompleteServices(NimBLEUUID(s->code));
       break;
     case Kind::BleName:
-      ok = data.setName(s->text);
+      if (!strcmp(s->id,"BLE-HACKER-BISCUIT")) {
+        // Biscuit wardriver (CodeHedge): classified only by the PAIR of its
+        // name "Biscuit" and the Espressif-example 128-bit service UUID, new
+        // in SquachWatch v1.54.1. The UUID alone is on thousands of hobby
+        // gadgets, so both must be present.
+        ok = data.setName(s->text) &&
+             data.setCompleteServices(
+                 NimBLEUUID("4fafc201-1fb5-459e-8fcc-c5c9c331914b"));
+      } else {
+        ok = data.setName(s->text);
+      }
       break;
     case Kind::BleAppleNegative: {
       // A truncated iBeacon signature must not be classified as a full iBeacon.
@@ -767,7 +792,8 @@ static bool isOuiOnly(const Scenario* s) {
                SquachForkOuiLab::find(s->id)!=nullptr ||
                SquachV150OuiExtended::find(s->id)!=nullptr ||
                SquachExtOuiLab::find(s->id)!=nullptr ||
-               SquachV152OuiLab::find(s->id)!=nullptr);
+               SquachV152OuiLab::find(s->id)!=nullptr ||
+               SquachV154OuiLab::find(s->id)!=nullptr);
 }
 // CYD 3.2 time selection controls touchscreen RUN and every SUITE case.
 // Other boards keep their existing 12-second default.

@@ -6,7 +6,8 @@
 // BLE/Wi-Fi carrier. Categories are alphabetized for the touch menu.
 enum class DeviceCategory : uint8_t {
   Alpr, Axon, Cameras, Drones, Flock, General, Hacker, IBeacon,
-  Listeners, Raven, Ring, SerialModules, SmartGlasses, Trackers, Count
+  Listeners, Raven, Ring, SerialModules, SmartGlasses, Trackers,
+  Recorder, Count
 };
 constexpr size_t kDeviceCategoryCount = static_cast<size_t>(DeviceCategory::Count);
 inline const char* deviceCategoryName(DeviceCategory c) {
@@ -14,7 +15,7 @@ inline const char* deviceCategoryName(DeviceCategory c) {
     "ALPR", "AXON", "CAMERAS / DASHCAMS", "DRONES / REMOTE ID",
     "FLOCK", "GENERAL / CONTROLS", "HACKER DEVICES", "IBEACON",
     "LISTENERS", "RAVEN", "RING", "SERIAL MODULES",
-    "SMART GLASSES", "TRACKERS"
+    "SMART GLASSES", "TRACKERS", "VOICE RECORDERS"
   };
   const size_t i=static_cast<size_t>(c);
   return i<kDeviceCategoryCount?names[i]:"GENERAL / CONTROLS";
@@ -24,6 +25,10 @@ inline bool startsWith(const char* s,const char* p) {
 }
 inline DeviceCategory deviceCategory(const Scenario& s) {
   const char* id=s.id;
+  // PLAUD voice recorders classify as LISTENER but get their own RECORDER
+  // row (SquachWatch v1.54.1 TYPE FILTER). Route them before the generic
+  // LISTENER paths so they surface under VOICE RECORDERS.
+  if(strstr(id,"RECORDER")||strstr(id,"PLAUD"))return DeviceCategory::Recorder;
   // New v1.50 category-specific fixtures preserve the exact expected
   // detector label, while negative controls stay with their signal family.
   if(startsWith(id,"V150-")||startsWith(id,"FORK-OUI-")){

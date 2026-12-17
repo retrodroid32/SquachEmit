@@ -3814,5 +3814,320 @@
     "description": "HeyCyan camera glasses 128-bit service 7905fff0-b5ce-4e99-a40f-4b1e122d00d0; synthetic BLE advertisement",
     "code": 0,
     "text": null
+  },
+  {
+    "id": "V150-OUI-AXON-0009BC",
+    "carrier": "WIFI",
+    "kind": "WifiAp",
+    "expected": "AXON",
+    "description": "BodyWorn (Utility) upstream v1.54 OUI 0009BC | SYNTHETIC; MAC only; no device authentication",
+    "code": 6,
+    "text": "SQE-V154-0009BC"
+  },
+  {
+    "id": "V150-OUI-AXON-0016ED",
+    "carrier": "WIFI",
+    "kind": "WifiAp",
+    "expected": "AXON",
+    "description": "BodyWorn (Utility) upstream v1.54 OUI 0016ED | SYNTHETIC; MAC only; no device authentication",
+    "code": 6,
+    "text": "SQE-V154-0016ED"
+  },
+  {
+    "id": "V150-OUI-AXON-FC019E",
+    "carrier": "WIFI",
+    "kind": "WifiAp",
+    "expected": "AXON",
+    "description": "VIEVU upstream v1.54 OUI FC019E | SYNTHETIC; MAC only; no device authentication",
+    "code": 6,
+    "text": "SQE-V154-FC019E"
+  },
+  {
+    "id": "V150-OUI-AXON-9C83BF",
+    "carrier": "WIFI",
+    "kind": "WifiAp",
+    "expected": "AXON",
+    "description": "PRO-VISION upstream v1.54 OUI 9C83BF | SYNTHETIC; MAC only; no device authentication",
+    "code": 6,
+    "text": "SQE-V154-9C83BF"
+  },
+  {
+    "id": "V150-OUI-AXON-48468D",
+    "carrier": "WIFI",
+    "kind": "WifiAp",
+    "expected": "AXON",
+    "description": "Zepcam upstream v1.54 OUI 48468D | SYNTHETIC; MAC only; no device authentication",
+    "code": 6,
+    "text": "SQE-V154-48468D"
+  },
+  {
+    "id": "V150-OUI-AXON-002439",
+    "carrier": "WIFI",
+    "kind": "WifiAp",
+    "expected": "AXON",
+    "description": "Digital Barriers upstream v1.54 OUI 002439 | SYNTHETIC; MAC only; no device authentication",
+    "code": 6,
+    "text": "SQE-V154-002439"
+  },
+  {
+    "id": "V150-OUI-ALPR-10746F",
+    "carrier": "WIFI",
+    "kind": "WifiAp",
+    "expected": "ALPR",
+    "description": "Motorola ALPR upstream v1.54 OUI 10746F | SYNTHETIC; MAC only; no device authentication",
+    "code": 6,
+    "text": "SQE-V154-10746F"
+  },
+  {
+    "id": "V150-OUI-ALPR-9C862B",
+    "carrier": "WIFI",
+    "kind": "WifiAp",
+    "expected": "ALPR",
+    "description": "Motorola ALPR upstream v1.54 OUI 9C862B | SYNTHETIC; MAC only; no device authentication",
+    "code": 6,
+    "text": "SQE-V154-9C862B"
+  },
+  {
+    "id": "V150-OUI-ALPR-001D4D",
+    "carrier": "WIFI",
+    "kind": "WifiAp",
+    "expected": "ALPR",
+    "description": "Carmen ANPR upstream v1.54 OUI 001D4D | SYNTHETIC; MAC only; no device authentication",
+    "code": 6,
+    "text": "SQE-V154-001D4D"
+  },
+  {
+    "id": "V150-OUI-ALPR-00307E",
+    "carrier": "WIFI",
+    "kind": "WifiAp",
+    "expected": "ALPR",
+    "description": "Redflex upstream v1.54 OUI 00307E | SYNTHETIC; MAC only; no device authentication",
+    "code": 6,
+    "text": "SQE-V154-00307E"
+  },
+  {
+    "id": "V150-OUI-CAMERA-401233",
+    "carrier": "WIFI",
+    "kind": "WifiAp",
+    "expected": "CAMERA",
+    "description": "Dahua upstream v1.54 OUI 401233 | SYNTHETIC; MAC only; no device authentication",
+    "code": 6,
+    "text": "SQE-V154-401233"
+  },
+  {
+    "id": "V150-OUI-CAMERA-0853B1",
+    "carrier": "WIFI",
+    "kind": "WifiAp",
+    "expected": "CAMERA",
+    "description": "EZVIZ upstream v1.54 OUI 0853B1 | SYNTHETIC; MAC only; no device authentication",
+    "code": 6,
+    "text": "SQE-V154-0853B1"
+  },
+  {
+    "id": "V150-OUI-CAMERA-F05582",
+    "carrier": "WIFI",
+    "kind": "WifiAp",
+    "expected": "CAMERA",
+    "description": "Insta360 upstream v1.54 OUI F05582 | SYNTHETIC; MAC only; no device authentication",
+    "code": 6,
+    "text": "SQE-V154-F05582"
+  },
+  {
+    "id": "V150-OUI-META-98A40E",
+    "carrier": "WIFI",
+    "kind": "WifiAp",
+    "expected": "META",
+    "description": "Snap upstream v1.54 OUI 98A40E | SYNTHETIC; MAC only; no device authentication",
+    "code": 6,
+    "text": "SQE-V154-98A40E"
+  },
+  {
+    "id": "V150-OUI-DRONE-14DD48",
+    "carrier": "WIFI",
+    "kind": "WifiAp",
+    "expected": "DRONE",
+    "description": "Shield AI upstream v1.54 OUI 14DD48 | SYNTHETIC; MAC only; no Remote ID; no authentication",
+    "code": 6,
+    "text": "SQE-V154-14DD48"
+  },
+  {
+    "id": "V150-OUI-RECORDER-9C06CF",
+    "carrier": "WIFI",
+    "kind": "WifiAp",
+    "expected": "LISTENER",
+    "description": "PLAUD upstream v1.54 OUI 9C06CF | SYNTHETIC; MAC only; no device authentication",
+    "code": 6,
+    "text": "SQE-V154-9C06CF"
+  },
+  {
+    "id": "WIFI-FLOCK-FACTORY-500001",
+    "carrier": "WIFI",
+    "kind": "WifiAp",
+    "expected": "FLOCK",
+    "description": "Flock factory-default radio MAC 00:03:7F:50:00:01; synthetic unprovisioned-camera beacon",
+    "code": 1,
+    "text": "FLOCK-FACTORY"
+  },
+  {
+    "id": "WIFI-FLOCK-FACTORY-4F0016",
+    "carrier": "WIFI",
+    "kind": "WifiAp",
+    "expected": "FLOCK",
+    "description": "Flock factory-default radio MAC 00:03:7F:4F:00:16; synthetic unprovisioned-camera beacon",
+    "code": 1,
+    "text": "FLOCK-FACTORY"
+  },
+  {
+    "id": "BLE-CAMERA-VERKADA-FD3A",
+    "carrier": "BLE",
+    "kind": "BleUuid",
+    "expected": "CAMERA",
+    "description": "Verkada camera 16-bit service UUID 0xFD3A; synthetic BLE advertisement",
+    "code": 64826,
+    "text": null
+  },
+  {
+    "id": "BLE-CAMERA-VERKADA-FD3B",
+    "carrier": "BLE",
+    "kind": "BleUuid",
+    "expected": "CAMERA",
+    "description": "Verkada camera 16-bit service UUID 0xFD3B; synthetic BLE advertisement",
+    "code": 64827,
+    "text": null
+  },
+  {
+    "id": "BLE-CAMERA-VERKADA-FC2C",
+    "carrier": "BLE",
+    "kind": "BleUuid",
+    "expected": "CAMERA",
+    "description": "Verkada camera 16-bit service UUID 0xFC2C; synthetic BLE advertisement",
+    "code": 64556,
+    "text": null
+  },
+  {
+    "id": "BLE-CAMERA-GOPRO-FEA6",
+    "carrier": "BLE",
+    "kind": "BleUuid",
+    "expected": "CAMERA",
+    "description": "GoPro camera 16-bit service UUID 0xFEA6; synthetic BLE advertisement",
+    "code": 65190,
+    "text": null
+  },
+  {
+    "id": "BLE-CAMERA-GOPRO-FEA5",
+    "carrier": "BLE",
+    "kind": "BleUuid",
+    "expected": "CAMERA",
+    "description": "GoPro camera 16-bit service UUID 0xFEA5; synthetic BLE advertisement",
+    "code": 65189,
+    "text": null
+  },
+  {
+    "id": "BLE-CAMERA-INSTA360-FC2D",
+    "carrier": "BLE",
+    "kind": "BleUuid",
+    "expected": "CAMERA",
+    "description": "Insta360 camera 16-bit service UUID 0xFC2D; synthetic BLE advertisement",
+    "code": 64557,
+    "text": null
+  },
+  {
+    "id": "BLE-CAMERA-INSTA360-FC2E",
+    "carrier": "BLE",
+    "kind": "BleUuid",
+    "expected": "CAMERA",
+    "description": "Insta360 camera 16-bit service UUID 0xFC2E; synthetic BLE advertisement",
+    "code": 64558,
+    "text": null
+  },
+  {
+    "id": "BLE-CAMERA-INSTA360-FC2F",
+    "carrier": "BLE",
+    "kind": "BleUuid",
+    "expected": "CAMERA",
+    "description": "Insta360 camera 16-bit service UUID 0xFC2F; synthetic BLE advertisement",
+    "code": 64559,
+    "text": null
+  },
+  {
+    "id": "BLE-CAMERA-INSTA360-FC30",
+    "carrier": "BLE",
+    "kind": "BleUuid",
+    "expected": "CAMERA",
+    "description": "Insta360 camera 16-bit service UUID 0xFC30; synthetic BLE advertisement",
+    "code": 64560,
+    "text": null
+  },
+  {
+    "id": "BLE-CAMERA-AXIS-0D5B",
+    "carrier": "BLE",
+    "kind": "BleManufacturer",
+    "expected": "CAMERA",
+    "description": "Axis camera company ID 0x0D5B; synthetic BLE advertisement",
+    "code": 3419,
+    "text": null
+  },
+  {
+    "id": "BLE-CAMERA-INSTA360-10D7",
+    "carrier": "BLE",
+    "kind": "BleManufacturer",
+    "expected": "CAMERA",
+    "description": "Insta360 (Arashi Vision) company ID 0x10D7; synthetic BLE advertisement",
+    "code": 4311,
+    "text": null
+  },
+  {
+    "id": "BLE-RECORDER-PLAUD",
+    "carrier": "BLE",
+    "kind": "BleManufacturer",
+    "expected": "LISTENER",
+    "description": "PLAUD recorder company ID 0x0FB2; synthetic BLE advertisement",
+    "code": 4018,
+    "text": null
+  },
+  {
+    "id": "BLE-HACKER-WARDRIVE-NAME",
+    "carrier": "BLE",
+    "kind": "BleName",
+    "expected": "HACKER",
+    "description": "WardriveESP bridge scan-response name; synthetic BLE advertisement",
+    "code": 0,
+    "text": "WardriveESP-A1B2"
+  },
+  {
+    "id": "BLE-HACKER-IOSESP-NAME",
+    "carrier": "BLE",
+    "kind": "BleName",
+    "expected": "HACKER",
+    "description": "Piglet/WardriveESP legacy iosESP bridge name; synthetic BLE advertisement",
+    "code": 0,
+    "text": "iosESP-A1B2"
+  },
+  {
+    "id": "BLE-HACKER-WDBRIDGE-UUID",
+    "carrier": "BLE",
+    "kind": "BleUuid",
+    "expected": "HACKER",
+    "description": "Wardriver bridge 128-bit service 47686f73-7445-5350-4272-696467655376 (GhostESPBridgeSv); synthetic BLE advertisement",
+    "code": 0,
+    "text": null
+  },
+  {
+    "id": "BLE-HACKER-WDLINKED-UUID",
+    "carrier": "BLE",
+    "kind": "BleUuid",
+    "expected": "HACKER",
+    "description": "Wardriver linked-mode 128-bit service 0547686f-7374-4553-5042-726964675354; synthetic BLE advertisement",
+    "code": 0,
+    "text": null
+  },
+  {
+    "id": "BLE-HACKER-BISCUIT",
+    "carrier": "BLE",
+    "kind": "BleName",
+    "expected": "HACKER",
+    "description": "Biscuit wardriver: name Biscuit plus ESP example 128-bit service 4fafc201-1fb5-459e-8fcc-c5c9c331914b; synthetic BLE advertisement",
+    "code": 0,
+    "text": "Biscuit"
   }
 ]

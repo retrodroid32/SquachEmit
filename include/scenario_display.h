@@ -34,7 +34,8 @@ inline bool sqeOuiFriendlyName(const Scenario& s,char* out,size_t cap){
   const char* hex=oui+4;
   // Vendor ends where the provenance wording starts.
   size_t vendorLen=std::strlen(head);
-  const char* cuts[]={" upstream v1.50"," upstream v1.52"," v1.50"," v1.52"," fork-only"};
+  const char* cuts[]={" upstream v1.50"," upstream v1.52"," upstream v1.54",
+    " v1.50"," v1.52"," v1.54"," fork-only"};
   for(const char* cut:cuts){
     const char* at=std::strstr(head,cut);
     if(at&&(size_t)(at-head)<vendorLen)vendorLen=(size_t)(at-head);
@@ -43,7 +44,7 @@ inline bool sqeOuiFriendlyName(const Scenario& s,char* out,size_t cap){
   static const Word words[]={{"ALPR-","plate reader"},{"AXON-","police gear"},
     {"CAMERA-","camera"},{"DRONE-","drone"},{"FLOCK-","ALPR"},{"HACKER-","hacker tool"},
     {"LISTENER-","speaker"},{"META-","glasses"},{"RAVEN-","gunshot sensor"},
-    {"RING-","camera"},{"SKIMMER-","module"}};
+    {"RECORDER-","recorder"},{"RING-","camera"},{"SKIMMER-","module"}};
   const char* word="device";
   for(const Word& w:words)if(sqeStarts(type,w.key)){word=w.word;break;}
   std::snprintf(out,cap,"%.*s %s %s",(int)vendorLen,head,word,hex);
@@ -72,6 +73,11 @@ inline void scenarioDeviceName(const Scenario& s,char* out,size_t cap){
     name=std::strstr(id,"ANAFIUSA")?"Parrot ANAFI USA":"Parrot ANAFI";
   }else if(sqeStarts(id,"RID-")||std::strcmp(id,"BLE-DRONE")==0){
     name="OpenDroneID";
+  }else if(std::strcmp(id,"BLE-HACKER-BISCUIT")==0){
+    name="Biscuit wardriver";
+  }else if(std::strstr(id,"WARDRIVE")||std::strstr(id,"IOSESP")||
+           std::strstr(id,"WDBRIDGE")||std::strstr(id,"WDLINKED")){
+    name="WardriveESP / GhostESP";
   }else if(sqeStarts(id,"BLE-HACKER-")||std::strcmp(id,"BLE-NEG-FLIP-MFG")==0){
     name="Flipper Zero";
   }else if(sqeStarts(id,"WIFI-HACKER-PAGER")||sqeStarts(id,"WIFI-NEG-PAGER")){
@@ -96,8 +102,13 @@ inline void scenarioDeviceName(const Scenario& s,char* out,size_t cap){
   }else if(sqeStarts(id,"BLE-CAMERA-")){
     name=std::strstr(id,"ARLO")?"Arlo camera (BLE ID)":
          std::strstr(id,"HIKVISION")?"Hikvision camera (BLE ID)":
+         std::strstr(id,"VERKADA")?"Verkada camera (BLE ID)":
          std::strstr(id,"GOPRO")?"GoPro camera (BLE ID)":
+         std::strstr(id,"INSTA360")?"Insta360 camera (BLE ID)":
+         std::strstr(id,"AXIS")?"Axis camera (BLE ID)":
          std::strstr(id,"YI")?"Yi camera (BLE ID)":"Camera (BLE ID)";
+  }else if(std::strcmp(id,"BLE-RECORDER-PLAUD")==0){
+    name="PLAUD voice recorder";
   }else if(std::strcmp(id,"BLE-META-HEYCYAN")==0){
     name="HeyCyan camera glasses";
   }else if(sqeStarts(id,"BLE-META-")){

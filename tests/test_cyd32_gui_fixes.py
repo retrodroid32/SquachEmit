@@ -130,7 +130,7 @@ int main(){
   show(Screen::Activity);
   { std::string t=drawn();assert(has(t,"EVIDENCE"));assert(has(t,"DETAILS")); }
   category=DeviceCategory::Cameras;page=0;show(Screen::Library);
-  { std::string t=drawn();assert(has(t,"CAMERAS / DASHCAMS 1/22")); }
+  { std::string t=drawn();assert(has(t,"CAMERAS / DASHCAMS 1/25")); }
   printf("PORTRAIT_OK\n");
   return 0;
 }

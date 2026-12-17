@@ -53,10 +53,10 @@ int main() {
                 _,idx,case_id=parts
                 grouped[int(idx)].append(case_id)
         self.assertEqual(category_names, sorted(category_names))
-        self.assertEqual(len(grouped), 14)
+        self.assertEqual(len(grouped), 15)
         all_ids=[case for values in grouped.values() for case in values]
-        self.assertEqual(len(all_ids),424)
-        self.assertEqual(len(set(all_ids)),424)
+        self.assertEqual(len(all_ids),459)
+        self.assertEqual(len(set(all_ids)),459)
         self.assertEqual(set(all_ids),set(known))
         for cases in grouped.values():
             self.assertEqual(cases,sorted(cases))

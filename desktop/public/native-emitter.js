@@ -21,10 +21,11 @@
   // (tests/test_desktop_category_parity.py checks every catalog case).
   const CATEGORIES=['ALPR','AXON','CAMERAS / DASHCAMS','DRONES / REMOTE ID',
     'FLOCK','GENERAL / CONTROLS','HACKER DEVICES','IBEACON',
-    'LISTENERS','RAVEN','RING','SERIAL MODULES','SMART GLASSES','TRACKERS'];
+    'LISTENERS','RAVEN','RING','SERIAL MODULES','SMART GLASSES','TRACKERS',
+    'VOICE RECORDERS'];
   const CAT=Object.fromEntries(['ALPR','AXON','CAMERAS','DRONES','FLOCK',
     'GENERAL','HACKER','IBEACON','LISTENERS','RAVEN','RING','SERIAL',
-    'GLASSES','TRACKERS'].map((k,i)=>[k,i]));
+    'GLASSES','TRACKERS','RECORDER'].map((k,i)=>[k,i]));
   function hex565(w){
     w=Number(w)&65535;
     const r=(w>>11)&31,g=(w>>5)&63,b=w&31;
@@ -53,6 +54,7 @@
   // Exact port of firmware deviceCategory() (include/scenario_library.h).
   function categoryFor(s){
     const id=s.id||'',exp=s.expected||'';
+    if(/RECORDER|PLAUD/.test(id))return CAT.RECORDER;
     if(/^V150-|^FORK-OUI-/.test(id)){
       const byLabel={ALPR:CAT.ALPR,CAMERA:CAT.CAMERAS,LISTENER:CAT.LISTENERS,
         RING:CAT.RING,AXON:CAT.AXON,FLOCK:CAT.FLOCK,DRONE:CAT.DRONES,
@@ -270,6 +272,8 @@
     if(/^RID-PARROT-|^RID-WIFI-PARROT$/.test(id))
       return id.includes('ANAFIUSA')?'Parrot ANAFI USA':'Parrot ANAFI';
     if(/^RID-|^BLE-DRONE$/.test(id))return 'OpenDroneID';
+    if(id==='BLE-HACKER-BISCUIT')return 'Biscuit wardriver';
+    if(/^BLE-HACKER-(WARDRIVE|IOSESP|WDBRIDGE|WDLINKED)/.test(id))return 'WardriveESP / GhostESP';
     if(/^BLE-HACKER-|^BLE-NEG-FLIP-MFG$/.test(id))return 'Flipper Zero';
     if(/^WIFI-HACKER-PAGER|^WIFI-NEG-PAGER/.test(id))return 'Wi-Fi Pineapple Pager';
     if(id==='WIFI-HACKER-PINE')return 'Wi-Fi Pineapple';
@@ -280,9 +284,11 @@
     if(/^BLE-FLOCK-|^WIFI-FLOCK|^BLE-NEG-BARE9$/.test(id))return 'Flock Safety';
     if(id==='BLE-NEG-PENGUIN-9')return 'Flock Penguin';
     if(id==='WIFI-NEG-FLOCKHART')return 'Flock Safety control';
+    if(id==='BLE-RECORDER-PLAUD')return 'PLAUD voice recorder';
     if(/^BLE-CAMERA-/.test(id))return id.includes('ARLO')?'Arlo camera (BLE ID)':
-      id.includes('HIKVISION')?'Hikvision camera (BLE ID)':id.includes('GOPRO')?'GoPro camera (BLE ID)':
-      id.includes('YI')?'Yi camera (BLE ID)':'Camera (BLE ID)';
+      id.includes('HIKVISION')?'Hikvision camera (BLE ID)':id.includes('VERKADA')?'Verkada camera (BLE ID)':
+      id.includes('GOPRO')?'GoPro camera (BLE ID)':id.includes('INSTA360')?'Insta360 camera (BLE ID)':
+      id.includes('AXIS')?'Axis camera (BLE ID)':id.includes('YI')?'Yi camera (BLE ID)':'Camera (BLE ID)';
     if(id==='BLE-META-HEYCYAN')return 'HeyCyan camera glasses';
     if(/^BLE-META-/.test(id))return id.includes('LUXOTTICA')?'Ray-Ban / Luxottica':
       id.includes('SNAP')?'Snap Spectacles':id.includes('UUID')?'Ray-Ban Meta':'Meta';
