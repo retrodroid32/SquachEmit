@@ -96,6 +96,7 @@ static const char* kStxNs = "sqestx";
 static SqeWifiStore::Store g_wifi{};
 static const char* kWifiNs = "sqewifi";
 static bool g_wifiSta = false;      // currently associated in station mode
+static void wifiPushUi();           // defined with the Wi-Fi runtime below
 
 // ---- Resume an interrupted suite (see sqe_suite_resume.h) ----
 // g_resumeSaved: a record is in NVS (so clearing costs a flash write only
@@ -858,6 +859,7 @@ static void wifiLoad() {
     nvs.end();
   }
   if (g_wifi.count > SqeWifiStore::kMaxNetworks) g_wifi.count = 0; // corrupt blob
+  wifiPushUi();
 }
 static void wifiSave() {
   Preferences nvs;
@@ -883,6 +885,7 @@ static void wifiDisconnect() {
   WiFi.mode(WIFI_OFF);
   g_wifiSta = false;
   Serial.println("WIFI,DISCONNECTED");
+  wifiPushUi();
 }
 // Associate to saved network `index`. Idle only — never clobber a live test
 // radio. Bounded blocking wait (the operator issued this by hand at idle).
@@ -898,14 +901,38 @@ static bool wifiJoin(int index) {
   if (WiFi.status() == WL_CONNECTED) {
     g_wifiSta = true;
     Serial.printf("WIFI,CONNECTED,%s,%s\n", n.ssid, WiFi.localIP().toString().c_str());
+    wifiPushUi();
     return true;
   }
   WiFi.disconnect(true);
   WiFi.mode(WIFI_OFF);
   g_wifiSta = false;
   Serial.printf("WIFI,JOIN_FAILED,%s\n", n.ssid);
+  wifiPushUi();
   return false;
 }
+#if defined(SQE_CYD32)
+// Push the saved list + connection status to the CYD Wi-Fi manager screen.
+static void wifiPushUi() {
+  const char* ssids[SqeWifiStore::kMaxNetworks];
+  for (uint8_t i = 0; i < g_wifi.count; ++i) ssids[i] = g_wifi.nets[i].ssid;
+  int connected = -1;
+  if (g_wifiSta && WiFi.status() == WL_CONNECTED) {
+    const String s = WiFi.SSID();
+    connected = g_wifi.find(s.c_str());
+  }
+  cyd32UiSetWifiNets(ssids, g_wifi.count, connected);
+  char st[48];
+  if (connected >= 0 || (g_wifiSta && WiFi.status() == WL_CONNECTED))
+    snprintf(st, sizeof(st), "CONNECTED %s", WiFi.localIP().toString().c_str());
+  else
+    snprintf(st, sizeof(st), "NOT CONNECTED");
+  cyd32UiSetWifiStatus(st);
+}
+#else
+static void wifiPushUi() {}
+#endif
+
 // A test case is about to seize the radio: the station link (if any) is lost.
 static void wifiDropForTest() {
   if (!g_wifiSta) return;
@@ -1298,13 +1325,13 @@ static void command(String cmd) {
     const int sp = rest.indexOf(' ');
     const String ssid = (sp < 0 ? rest : rest.substring(0, sp));
     const String pass = (sp < 0 ? String("") : rest.substring(sp + 1));
-    if (g_wifi.add(ssid.c_str(), pass.c_str())) { wifiSave(); Serial.printf("WIFI,ADDED,%s\n", ssid.c_str()); }
+    if (g_wifi.add(ssid.c_str(), pass.c_str())) { wifiSave(); wifiPushUi(); Serial.printf("WIFI,ADDED,%s\n", ssid.c_str()); }
     else Serial.println("ERROR,WIFI_ADD (empty/too-long SSID, pass>63, or list full)");
     return;
   }
   if (cmd.startsWith("WIFI REMOVE ") || cmd.startsWith("wifi remove ")) {
     const int idx = wifiIndexFromArg(cmd.substring(12));
-    if (idx >= 0 && idx < (int)g_wifi.count) { g_wifi.removeAt(idx); wifiSave(); Serial.println("WIFI,REMOVED"); }
+    if (idx >= 0 && idx < (int)g_wifi.count) { g_wifi.removeAt(idx); wifiSave(); wifiPushUi(); Serial.println("WIFI,REMOVED"); }
     else Serial.println("ERROR,WIFI_NO_SUCH_NET");
     return;
   }
@@ -1584,6 +1611,18 @@ void loop() {
       break;
     case Cyd32UiAction::ResumeDiscard:
       discardResume();
+      break;
+    case Cyd32UiAction::WifiJoin:
+      wifiJoin(cyd32UiWifiSelection());
+      break;
+    case Cyd32UiAction::WifiForget: {
+      const int i = cyd32UiWifiSelection();
+      if (i >= 0 && i < (int)g_wifi.count) { g_wifi.removeAt(i); wifiSave(); wifiPushUi(); }
+      break;
+    }
+    case Cyd32UiAction::WifiAdd:
+      if (g_wifi.add(cyd32UiPendingSsid(), cyd32UiPendingPass())) { wifiSave(); wifiPushUi(); }
+      else Serial.println("ERROR,WIFI_ADD");
       break;
     default: break;
   }

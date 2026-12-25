@@ -2,7 +2,8 @@
 #include <stdint.h>
 #include <stddef.h>
 struct Scenario;
-enum class Cyd32UiAction : uint8_t { None, Run, Stop, Suite, PlaylistStart, PlaylistPause, PlaylistResume, Resume, ResumeDiscard };
+enum class Cyd32UiAction : uint8_t { None, Run, Stop, Suite, PlaylistStart, PlaylistPause, PlaylistResume, Resume, ResumeDiscard,
+  WifiJoin, WifiForget, WifiAdd };
 // TFT_eSPI + on-board XPT2046, separate NVS touch calibration namespace.
 // Does not access SquachWatch's own settings, except flashing a shared PCB
 // will replace whichever application was installed.
@@ -54,6 +55,15 @@ uint8_t cyd32UiSweepScope();
 // it to decide whether a run announces cases and scores SquachWatch verdicts.
 bool cyd32UiStxReport();
 void cyd32UiSetStxReport(bool on);
+// Wi-Fi manager (Settings > System > WIFI NETWORKS). main.cpp owns the saved-
+// network store and pushes it here for display; the touch UI returns
+// WifiJoin/WifiForget (acting on cyd32UiWifiSelection()) and WifiAdd (reading
+// cyd32UiPendingSsid()/cyd32UiPendingPass() from the on-screen keyboard).
+void cyd32UiSetWifiNets(const char* const* ssids, uint8_t count, int connectedIndex);
+void cyd32UiSetWifiStatus(const char* status);
+int  cyd32UiWifiSelection();
+const char* cyd32UiPendingSsid();
+const char* cyd32UiPendingPass();
 bool cyd32UiIsFavorite(size_t index);
 // Suite position (1-based case number within the run), run size and a
 // rough time-left estimate; total 0 hides the progress display.

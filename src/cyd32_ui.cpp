@@ -2,6 +2,7 @@
 #include "cyd32_ui.h"
 #include "scenarios.h"
 #include "scenario_library.h"
+#include "sqe_wifi_store.h"
 #include "scenario_display.h"
 #include "sqe_fork_expectations.h"
 #include "sqe_build_info.h"
@@ -54,7 +55,8 @@ constexpr uint16_t kFurDark=0x38C0,kFurMain=0x5941,kFurLight=0x9326;
 constexpr uint16_t kSkin=0xF60F,kSkinDark=0xCB88;
 
 enum class Screen : uint8_t { Home, Categories, Library, Duration, Details, Diagnostics, Favorites, History, Settings, Help, Identity, Recovery, Activity, Evidence, QuickFilter, Portrait, MainMenu, Outfits, OtaInfo, Backgrounds, BatteryCalibration, SuiteConfirm,
-  ResumePrompt, LetterJump, TouchSetup, TouchTest, Tour, RawTxConfirm, LibraryMenu };
+  ResumePrompt, LetterJump, TouchSetup, TouchTest, Tour, RawTxConfirm, LibraryMenu,
+  WifiManager, WifiKeyboard };
 constexpr size_t kPageRows=4;
 
 // SquachWatch-style staged rendering: physical ST7798 panel is never
@@ -1500,6 +1502,7 @@ void settingsScreen(){
   menuRow(46,"SYNTHETIC IDENTITY","SEE LAST ACTUALLY TRANSMITTED MAC");
   menuRow(85,"SCREEN & TOUCH","CALIBRATE, TOUCH TEST, DIM DURING TESTS");
   menuRow(124,"BATTERY","CALIBRATE BATTERY READING");
+  menuRow(163,"WI-FI NETWORKS","ADD / JOIN / FORGET FOR OTA & RESULTS");
   footer("BACK","","HELP");
 }
 // Raw 802.11 TX gate: WifiRaw cases (deauth / evil-twin / probe / pwnagotchi)
@@ -2359,6 +2362,7 @@ Cyd32UiAction touchSettings(int x,int y){
         if(row==0)openSettingsSubmenu(Screen::Identity);
         else if(row==1)openSettingsSubmenu(Screen::TouchSetup);
         else if(row==2)openSettingsSubmenu(Screen::BatteryCalibration);
+        else if(row==3)openSettingsSubmenu(Screen::WifiManager);
         break;
     }
     redraw=true;
@@ -2807,7 +2811,7 @@ void portraitPage(const char* active,uint32_t remaining,bool suite){
       if(settingsGroup==SG_LANDING){
         static const char* g[]={"APPEARANCE","DISPLAY & POWER","TESTING","SYSTEM"};
         static const char* gs[]={"THEME, TEXT SIZE, INVERT","BACKLIGHT, ANIMATION, DIM",
-                                 "RAW-TX CONFIRM, SCOPE","IDENTITY, TOUCH, BATTERY"};
+                                 "RAW-TX CONFIRM, SCOPE","IDENTITY, TOUCH, WI-FI"};
         head=g[i];sub=gs[i];
       }else if(settingsGroup==SG_APPEARANCE){
         if(i==0){head="THEME";sub=theme[themeLevel];}
@@ -2826,6 +2830,7 @@ void portraitPage(const char* active,uint32_t remaining,bool suite){
         if(i==0){head="SYNTHETIC IDENTITY";sub="LAST TX MAC";}
         else if(i==1){head="SCREEN & TOUCH";sub="CALIBRATE, TEST, DIMMING";}
         else if(i==2){head="BATTERY";sub="CALIBRATE READING";}
+        else if(i==3){head="WI-FI NETWORKS";sub="ADD / JOIN / FORGET";}
       }
     }else if(screen==Screen::Home){
       const Scenario* current=selected<kScenarioCount?&kScenarios[selected]:nullptr;
@@ -3402,6 +3407,126 @@ void cyd32UiResetCalibration(){
   redraw=true;
   Serial.println("CYD32,TOUCH,RESET_LANDSCAPE;TAP_TO_CALIBRATE");
 }
+// ---- Wi-Fi manager + on-screen keyboard ----
+// main.cpp owns the saved-network store; it pushes the list here and consumes
+// the WifiJoin/WifiForget/WifiAdd actions this screen returns.
+static char   wifiNames[SqeWifiStore::kMaxNetworks][SqeWifiStore::kSsidMax+1];
+static uint8_t wifiNamesCount=0;
+static int    wifiConnectedIdx=-1;
+static int    wifiSel=-1;
+static char   wifiStatusLine[48]="NOT CONNECTED";
+static const uint8_t kWifiRowsShown=4;       // list rows that fit above the footer
+// keyboard entry state
+static char   kbBuf[SqeWifiStore::kPassMax+1];
+static uint8_t kbLen=0;
+static uint8_t kbMode=0;                     // 0 lower, 1 upper, 2 symbols
+static bool   kbPassField=false;             // false: entering SSID, true: password
+static char   kbSsid[SqeWifiStore::kSsidMax+1];
+
+void cyd32UiSetWifiNets(const char* const* ssids,uint8_t count,int connectedIndex){
+  if(count>SqeWifiStore::kMaxNetworks)count=SqeWifiStore::kMaxNetworks;
+  wifiNamesCount=count;
+  for(uint8_t i=0;i<count;++i){
+    strncpy(wifiNames[i],ssids[i]?ssids[i]:"",SqeWifiStore::kSsidMax);
+    wifiNames[i][SqeWifiStore::kSsidMax]='\0';
+  }
+  wifiConnectedIdx=(connectedIndex<count)?connectedIndex:-1;
+  if(wifiSel>=count)wifiSel=-1;              // selection fell off the list
+  if(screen==Screen::WifiManager)redraw=true;
+}
+void cyd32UiSetWifiStatus(const char* status){
+  strncpy(wifiStatusLine,status?status:"",sizeof(wifiStatusLine)-1);
+  wifiStatusLine[sizeof(wifiStatusLine)-1]='\0';
+  if(screen==Screen::WifiManager)redraw=true;
+}
+int cyd32UiWifiSelection(){return wifiSel;}
+const char* cyd32UiPendingSsid(){return kbSsid;}
+const char* cyd32UiPendingPass(){return kbBuf;}
+
+// Four-row, 10-column layout. 0x01 shift, 0x02 symbols, 0x08 delete, ' ' space.
+static const char* kbRow(uint8_t mode,int r){
+  static const char* lower[4]={"1234567890","qwertyuiop","asdfghjkl\x08","\x01zxcvbnm\x02 "};
+  static const char* upper[4]={"1234567890","QWERTYUIOP","ASDFGHJKL\x08","\x01ZXCVBNM\x02 "};
+  static const char* sym[4]  ={"1234567890","!@#$%^&*()","-_=+[]{};\x08","\x01:,.?/\\~\x02 "};
+  const char** m=(mode==1)?upper:(mode==2)?sym:lower;
+  return m[r];
+}
+static void kbReset(bool passField){
+  kbLen=0;kbBuf[0]='\0';kbMode=0;kbPassField=passField;
+  if(!passField)kbSsid[0]='\0';
+}
+void wifiKeyboardScreen(){
+  lcd.fillScreen(kBg);
+  label(10,6,kbPassField?"WI-FI PASSWORD":"WI-FI SSID",kVaporPink,2);
+  lcd.fillRect(8,26,304,14,lcd.color565(10,10,26));
+  char shown[70]; snprintf(shown,sizeof(shown),"%s_",kbBuf);
+  fit(12,28,shown[0]?shown:"_",300,kWhite);
+  for(int r=0;r<4;++r){const char* row=kbRow(kbMode,r);
+    for(int c=0;c<10;++c){const char ch=row[c]; if(!ch)continue;
+      char lab[4];
+      if(ch=='\x01')      {lab[0]='S';lab[1]='H';lab[2]='\0';}
+      else if(ch=='\x02') {lab[0]='#';lab[1]='\0';}
+      else if(ch=='\x08') {lab[0]='<';lab[1]='X';lab[2]='\0';}
+      else if(ch==' ')    {lab[0]='_';lab[1]='_';lab[2]='_';lab[3]='\0';}
+      else                {lab[0]=ch;lab[1]='\0';}
+      button(c*32,44+r*32,31,30,lab,false,false);
+    }
+  }
+  footerState("CANCEL","",kbPassField?"SAVE":"NEXT",false,kbLen==0&&!kbPassField);
+}
+Cyd32UiAction touchWifiKeyboard(int x,int y){
+  if(y>=kFooterY){
+    if(x<108){screen=Screen::WifiManager;redraw=true;return Cyd32UiAction::None;} // CANCEL
+    if(x>=213){
+      if(!kbPassField){
+        if(kbLen==0)return Cyd32UiAction::None;          // SSID required
+        strncpy(kbSsid,kbBuf,sizeof(kbSsid));kbSsid[sizeof(kbSsid)-1]='\0';
+        kbReset(true);redraw=true;return Cyd32UiAction::None; // -> password step
+      }
+      screen=Screen::WifiManager;redraw=true;return Cyd32UiAction::WifiAdd; // SSID+pass ready
+    }
+    return Cyd32UiAction::None;
+  }
+  if(y<44||y>=44+4*32)return Cyd32UiAction::None;
+  const int c=x/32,r=(y-44)/32;
+  if(c<0||c>9||r<0||r>3)return Cyd32UiAction::None;
+  const char ch=kbRow(kbMode,r)[c];
+  const uint8_t maxLen=kbPassField?SqeWifiStore::kPassMax:SqeWifiStore::kSsidMax;
+  if(ch=='\x01')      kbMode=(kbMode==0)?1:0;   // shift: lower<->upper (sym->lower)
+  else if(ch=='\x02') kbMode=(kbMode==2)?0:2;   // #: toggle symbols
+  else if(ch=='\x08'){if(kbLen)kbBuf[--kbLen]='\0';}
+  else if(ch){if(kbLen<maxLen){kbBuf[kbLen++]=ch;kbBuf[kbLen]='\0';}}
+  redraw=true;return Cyd32UiAction::None;
+}
+void wifiManagerScreen(){
+  lcd.fillScreen(kBg);titleBar();
+  label(12,26,"WI-FI NETWORKS",kVaporPink,2);
+  fit(12,50,wifiStatusLine,296,kGreen);
+  menuRow(70,"+ ADD NETWORK","TYPE SSID & PASSWORD",false);
+  for(uint8_t i=0;i<wifiNamesCount&&i<kWifiRowsShown;++i){
+    char line[40];
+    snprintf(line,sizeof(line),"%s%s",(int)i==wifiConnectedIdx?"* ":"",wifiNames[i]);
+    menuRow(100+i*30,line,(int)i==wifiConnectedIdx?"CONNECTED":"SAVED",(int)i==wifiSel);
+  }
+  if(wifiNamesCount==0)label(12,104,"NO SAVED NETWORKS",kMuted);
+  else if(wifiNamesCount>kWifiRowsShown)
+    label(12,100+kWifiRowsShown*30,"MORE VIA SERIAL: WIFI LIST/JOIN",kMuted);
+  footerState("BACK","JOIN","FORGET",false,wifiSel<0);
+}
+Cyd32UiAction touchWifiManager(int x,int y){
+  if(y>=kFooterY){
+    if(x<108){backFromSettingsSubmenu();return Cyd32UiAction::None;}       // BACK
+    if(x<213)return wifiSel>=0?Cyd32UiAction::WifiJoin:Cyd32UiAction::None; // JOIN
+    return wifiSel>=0?Cyd32UiAction::WifiForget:Cyd32UiAction::None;        // FORGET
+  }
+  if(y<70)return Cyd32UiAction::None;
+  const int row=(y-70)/30;              // row 0 = ADD, rows 1.. = saved nets
+  if(row==0){kbReset(false);screen=Screen::WifiKeyboard;redraw=true;return Cyd32UiAction::None;}
+  const int net=row-1;
+  if(net>=0&&net<(int)wifiNamesCount&&net<(int)kWifiRowsShown){wifiSel=net;redraw=true;}
+  return Cyd32UiAction::None;
+}
+
 Cyd32UiAction cyd32UiTick(const char* active,uint32_t remaining,bool suite){
   if(!ready)return Cyd32UiAction::None;
   const uint32_t now=millis();
@@ -3509,6 +3634,8 @@ Cyd32UiAction cyd32UiTick(const char* active,uint32_t remaining,bool suite){
     else if(screen==Screen::TouchSetup)touchSetupScreen();
     else if(screen==Screen::TouchTest)touchTestScreen();
     else if(screen==Screen::Tour)tourScreen();
+    else if(screen==Screen::WifiManager)wifiManagerScreen();
+    else if(screen==Screen::WifiKeyboard)wifiKeyboardScreen();
     else libraryScreen(active,suite);
     lastCount=(active&&*active)?((remaining+999)/1000):UINT32_MAX;
     portraitLastCount=(active&&*active)?((remaining+999)/1000):UINT32_MAX;
@@ -3761,6 +3888,8 @@ Cyd32UiAction cyd32UiTick(const char* active,uint32_t remaining,bool suite){
     else if(screen==Screen::TouchSetup)action=touchTouchSetup(x,y);
     else if(screen==Screen::TouchTest)action=touchTouchTest(x,y);
     else if(screen==Screen::Tour)action=touchTour(x,y);
+    else if(screen==Screen::WifiManager)action=touchWifiManager(x,y);
+    else if(screen==Screen::WifiKeyboard)action=touchWifiKeyboard(x,y);
     else action=touchLibrary(x,y,active&&*active);
     lastPress=now;
     // Only navigation/state changes request a full repaint. Every other
@@ -3808,7 +3937,9 @@ void cyd32UiStreamState(const char* activeId,uint32_t remainingMs,
        screen==Screen::LetterJump?"LETTERS":
        screen==Screen::TouchSetup?"TOUCHSETUP":
        screen==Screen::TouchTest?"TOUCHTEST":
-       screen==Screen::Tour?"TOUR":"HOME";
+       screen==Screen::Tour?"TOUR":
+       screen==Screen::WifiManager?"WIFIMGR":
+       screen==Screen::WifiKeyboard?"WIFIKB":"HOME";
   const Scenario* chosen=selected<kScenarioCount?&kScenarios[selected]:nullptr;
   const uint32_t petMs=(int32_t)(petUntil-now)>0?petUntil-now:0;
   Serial.printf("UI STATE 1 %s %u %u %u %s %u %s %lu %u %u %s %s %lu %lu\n",
