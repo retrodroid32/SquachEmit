@@ -92,16 +92,30 @@ class SquashMeshTests(unittest.TestCase):
             r = subprocess.run([str(out)], check=True, capture_output=True, text=True)
             self.assertIn("SQUASHMESH_OK", r.stdout)
 
-    def test_copy_is_byte_identical_to_watch_when_available(self):
+    def test_copy_tracks_the_watch_when_available(self):
         # When the SquachWatch reference checkout is present, our copy must
-        # match it exactly — this is a verbatim copy, not a fork.
+        # match it — the header exactly, and the .cpp except for the one
+        # documented divergence: emit also enables the codec under its own
+        # SQE_MESH flag (so the vendored watch lib can stay at SQUACH_MESH=0).
         watch = pathlib.Path("/home/claude/skizzophrenic/squachwatch-cyd")
-        for rel in ("include/squachmesh.h", "src/squachmesh.cpp"):
-            ref = watch / rel
-            if not ref.exists():
-                self.skipTest("watch reference checkout not present")
-            self.assertEqual((ROOT / rel).read_bytes(), ref.read_bytes(),
-                             f"{rel} drifted from the watch copy")
+        if not (watch / "include/squachmesh.h").exists():
+            self.skipTest("watch reference checkout not present")
+
+        self.assertEqual((ROOT / "include/squachmesh.h").read_text(),
+                         (watch / "include/squachmesh.h").read_text(),
+                         "squachmesh.h drifted from the watch copy")
+
+        emit_cpp = (ROOT / "src/squachmesh.cpp").read_text()
+        watch_cpp = (watch / "src/squachmesh.cpp").read_text()
+        emit_guard = (
+            "// SquachEmit builds this codec under its own SQE_MESH flag, so the emitter\n"
+            "// can speak SquachMesh while the vendored SquachWatch library stays at\n"
+            "// SQUACH_MESH=0 (it needs watch-only mesh files emit never carried). The\n"
+            "// bytes on the wire are unchanged either way.\n"
+            "#if SQUACH_MESH || SQE_MESH")
+        self.assertIn(emit_guard, emit_cpp, "emit guard block not found as written")
+        self.assertEqual(emit_cpp.replace(emit_guard, "#if SQUACH_MESH"), watch_cpp,
+                         "squachmesh.cpp differs from the watch beyond the SQE_MESH guard")
 
 
 if __name__ == "__main__":

@@ -12,7 +12,11 @@
 // every board -- measured at +8,680 bytes of flash on cyd-fast -- and the
 // promise that a shipping build is untouched by this feature stops being
 // checkable. The host tests define SQUACH_MESH themselves; see test/Makefile.
-#if SQUACH_MESH
+// SquachEmit builds this codec under its own SQE_MESH flag, so the emitter
+// can speak SquachMesh while the vendored SquachWatch library stays at
+// SQUACH_MESH=0 (it needs watch-only mesh files emit never carried). The
+// bytes on the wire are unchanged either way.
+#if SQUACH_MESH || SQE_MESH
 
 #include <string.h>
 

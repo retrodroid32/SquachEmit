@@ -27,7 +27,7 @@
 #include "sqe_suite_resume.h"
 #include "sqe_stx.h"
 #include "sqe_wifi_store.h"
-#if SQUACH_MESH
+#if SQE_MESH
 #include "sqe_mesh.h"
 #endif
 #include <Preferences.h>
@@ -854,7 +854,7 @@ void sqeSetStxReport(bool on) {
 }
 
 // ---- SquachMesh presence + peer discovery (idle only) ----
-#if SQUACH_MESH
+#if SQE_MESH
 static SqeMesh::Table<8> g_meshPeers;
 static bool     g_meshOn = false;          // headless-board toggle (serial/NVS)
 static bool     g_meshAdvUp = false;       // presence advert currently set
@@ -995,12 +995,12 @@ static void meshLoadPref() {
   Preferences nvs; if (nvs.begin(kMeshNs, true)) { g_meshOn = nvs.getBool("on", false); nvs.end(); }
 #endif
 }
-#else  // !SQUACH_MESH
+#else  // !SQE_MESH
 static void meshTick() {}
 static void meshPauseForTest() {}
 static void meshLoadPref() {}
 static void meshSerial(const String&) {}
-#endif // SQUACH_MESH
+#endif // SQE_MESH
 
 // ---- Wi-Fi manager runtime ----
 static void wifiLoad() {
