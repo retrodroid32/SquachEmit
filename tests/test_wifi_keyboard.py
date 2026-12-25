@@ -93,6 +93,16 @@ int main(){
   assert(tap(50,225)==Cyd32UiAction::None);          // CANCEL
   assert(screen==Screen::WifiManager);
 
+  // ---- Pagination: 5 nets span 2 pages, pager advances and wraps ----
+  const char* many[5]={"n0","n1","n2","n3","n4"};
+  cyd32UiSetWifiNets(many,5,-1);
+  show(Screen::WifiManager);
+  { std::string t=drawn();assert(has(t,"n0")&&has(t,"n1")&&has(t,"n2"));
+    assert(!has(t,"n3"));assert(has(t,"MORE  p.1/2")); }
+  assert(tap(150,200)==Cyd32UiAction::None);         // pager row (y190 band)
+  show(Screen::WifiManager);
+  { std::string t=drawn();assert(has(t,"n3")&&has(t,"n4"));assert(has(t,"MORE  p.2/2")); }
+
   printf("WIFI_UI_OK\n");
   return 0;
 }

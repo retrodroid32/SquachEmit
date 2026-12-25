@@ -58,7 +58,10 @@ uint8_t cyd32UiBackground();
 // SquachMesh presence/discovery toggle + discovered-peer list (pushed by main).
 bool cyd32UiMeshEnabled();
 void cyd32UiSetMeshEnabled(bool on);
-struct Cyd32MeshPeer { uint8_t outfit; uint8_t shade; int8_t rssi; };
+// This emitter's broadcast nickname index (0..9 into the shared NICKNAMES).
+uint8_t cyd32UiMeshNick();
+void cyd32UiSetMeshNick(uint8_t nick);
+struct Cyd32MeshPeer { uint8_t outfit; uint8_t shade; uint8_t nick; int8_t rssi; };
 void cyd32UiSetMeshPeers(const Cyd32MeshPeer* peers, uint8_t count);
 // "Report verdicts (SquashMesh)" toggle (Settings > Testing): main.cpp reads
 // it to decide whether a run announces cases and scores SquachWatch verdicts.

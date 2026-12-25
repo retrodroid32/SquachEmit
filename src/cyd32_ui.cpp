@@ -127,6 +127,7 @@ bool rawTxConfirm=true;              // ON: WifiRaw cases ask before transmittin
 uint8_t sweepScope=0;               // 0 ALL,1 RAW FRAMES,2 WIFI,3 BLE,4 POSITIVES,5 FAVORITES (saved pref)
 bool stxReport=false;               // ON: announce cases + score SquachWatch verdicts (SquashMesh)
 bool meshEnabled=false;             // ON: broadcast SquashMesh appearance + discover peers when idle
+uint8_t meshNick=0;                 // this emitter's broadcast nickname index (0..9)
 Screen rawConfirmReturn=Screen::Home; // where CANCEL on the raw-TX gate goes back to
 Cyd32UiAction runOrConfirm();         // gates WifiRaw cases behind rawTxConfirmScreen
 bool openedFromMainMenu=false;
@@ -467,6 +468,7 @@ void persistUiSettings(){
     prefs.putUChar("sweepscope",sweepScope);
     prefs.putBool("stxreport",stxReport);
     prefs.putBool("mesh",meshEnabled);
+    prefs.putUChar("meshnick",meshNick);
     prefs.end();
   }else Serial.println("WARN,SETTINGS_SAVE_UNAVAILABLE");
 }
@@ -3259,6 +3261,7 @@ void cyd32UiBegin(){
     sweepScope=prefs.getUChar("sweepscope",0);
     stxReport=prefs.getBool("stxreport",false);
     meshEnabled=prefs.getBool("mesh",false);
+    meshNick=prefs.getUChar("meshnick",0);
     batteryOffsetMv=SqeBatteryCalibration::clampOffset(prefs.getInt("batoff_mv",0));
     batteryDisplayVolts=prefs.getBool("batshow_v",false);
     savedPortrait=prefs.getBool("portrait",false);
@@ -3420,7 +3423,8 @@ static uint8_t wifiNamesCount=0;
 static int    wifiConnectedIdx=-1;
 static int    wifiSel=-1;
 static char   wifiStatusLine[48]="NOT CONNECTED";
-static const uint8_t kWifiRowsShown=4;       // list rows that fit above the footer
+static const uint8_t kWifiPerPage=3;         // saved-net rows per page (room for a pager row)
+static int wifiPage=0;
 // keyboard entry state
 static char   kbBuf[SqeWifiStore::kPassMax+1];
 static uint8_t kbLen=0;
@@ -3437,6 +3441,7 @@ void cyd32UiSetWifiNets(const char* const* ssids,uint8_t count,int connectedInde
   }
   wifiConnectedIdx=(connectedIndex<count)?connectedIndex:-1;
   if(wifiSel>=count)wifiSel=-1;              // selection fell off the list
+  wifiPage=0;
   if(screen==Screen::WifiManager)redraw=true;
 }
 void cyd32UiSetWifiStatus(const char* status){
@@ -3507,15 +3512,19 @@ void wifiManagerScreen(){
   lcd.fillScreen(kBg);titleBar();
   label(12,26,"WI-FI NETWORKS",kVaporPink,2);
   fit(12,50,wifiStatusLine,296,kGreen);
+  const int pages=wifiNamesCount>0?((wifiNamesCount+kWifiPerPage-1)/kWifiPerPage):1;
+  if(wifiPage>=pages)wifiPage=0;
   menuRow(70,"+ ADD NETWORK","TYPE SSID & PASSWORD",false);
-  for(uint8_t i=0;i<wifiNamesCount&&i<kWifiRowsShown;++i){
+  for(uint8_t i=0;i<kWifiPerPage;++i){
+    const int net=wifiPage*kWifiPerPage+i;
+    if(net>=(int)wifiNamesCount)break;
     char line[40];
-    snprintf(line,sizeof(line),"%s%s",(int)i==wifiConnectedIdx?"* ":"",wifiNames[i]);
-    menuRow(100+i*30,line,(int)i==wifiConnectedIdx?"CONNECTED":"SAVED",(int)i==wifiSel);
+    snprintf(line,sizeof(line),"%s%s",net==wifiConnectedIdx?"* ":"",wifiNames[net]);
+    menuRow(100+i*30,line,net==wifiConnectedIdx?"CONNECTED":"SAVED",net==wifiSel);
   }
   if(wifiNamesCount==0)label(12,104,"NO SAVED NETWORKS",kMuted);
-  else if(wifiNamesCount>kWifiRowsShown)
-    label(12,100+kWifiRowsShown*30,"MORE VIA SERIAL: WIFI LIST/JOIN",kMuted);
+  if(pages>1){char pg[28];snprintf(pg,sizeof(pg),"MORE  p.%d/%d",wifiPage+1,pages);
+    menuRow(190,pg,"TAP TO SEE MORE NETWORKS",false);}
   footerState("BACK","JOIN","FORGET",false,wifiSel<0);
 }
 Cyd32UiAction touchWifiManager(int x,int y){
@@ -3525,20 +3534,40 @@ Cyd32UiAction touchWifiManager(int x,int y){
     return wifiSel>=0?Cyd32UiAction::WifiForget:Cyd32UiAction::None;        // FORGET
   }
   if(y<70)return Cyd32UiAction::None;
-  const int row=(y-70)/30;              // row 0 = ADD, rows 1.. = saved nets
+  const int row=(y-70)/30;              // 0 = ADD, 1..3 = nets, 4 = pager
   if(row==0){kbReset(false);screen=Screen::WifiKeyboard;redraw=true;return Cyd32UiAction::None;}
-  const int net=row-1;
-  if(net>=0&&net<(int)wifiNamesCount&&net<(int)kWifiRowsShown){wifiSel=net;redraw=true;}
+  const int pages=wifiNamesCount>0?((wifiNamesCount+kWifiPerPage-1)/kWifiPerPage):1;
+  if(row>=1&&row<=(int)kWifiPerPage){
+    const int net=wifiPage*kWifiPerPage+(row-1);
+    if(net<(int)wifiNamesCount){wifiSel=net;redraw=true;}
+  }else if(row==(int)kWifiPerPage+1&&pages>1){
+    wifiPage=(wifiPage+1)%pages;redraw=true;
+  }
   return Cyd32UiAction::None;
 }
 
 // ---- SquashMesh presence + peers (Settings > Testing > SQUASHMESH) ----
+// Shared 10-entry nickname table (copied from SquachWatch squachy.cpp), indexed
+// by the mesh nick field so emitters and watches show the same handles.
+static const char* const kMeshNicknames[]={
+  "SQUACHY","BIGSY","FOOTS","STOMPER","SHADOW","TRACKER","CHONK","WOODS","YETI","SASSY"};
+static const uint8_t kMeshNickCount=sizeof(kMeshNicknames)/sizeof(kMeshNicknames[0]);
+static const char* meshNickName(uint8_t n){return n<kMeshNickCount?kMeshNicknames[n]:"SQUACHY";}
 static Cyd32MeshPeer meshPeers[8];
 static uint8_t meshPeerCount=0;
+static int meshPage=0;
+static const uint8_t kMeshPeersFit=3;        // peer rows that fit below the two setting rows
 bool cyd32UiMeshEnabled(){return meshEnabled;}
 void cyd32UiSetMeshEnabled(bool on){
   if(meshEnabled==on)return;
   meshEnabled=on;persistUiSettings();
+  if(screen==Screen::MeshScreen)redraw=true;
+}
+uint8_t cyd32UiMeshNick(){return meshNick;}
+void cyd32UiSetMeshNick(uint8_t nick){
+  if(nick>=kMeshNickCount)nick=0;
+  if(meshNick==nick)return;
+  meshNick=nick;persistUiSettings();
   if(screen==Screen::MeshScreen)redraw=true;
 }
 void cyd32UiSetMeshPeers(const Cyd32MeshPeer* peers,uint8_t count){
@@ -3551,25 +3580,42 @@ void meshScreen(){
   lcd.fillScreen(kBg);titleBar();
   label(12,26,"SQUASHMESH",kVaporPink,2);
   char line[48];
+  snprintf(line,sizeof(line),"NICKNAME: %s",meshNickName(meshNick));
+  menuRow(50,line,"THIS DEVICE'S BROADCAST NAME - TAP TO CHANGE",false);
   snprintf(line,sizeof(line),"PRESENCE: %s",meshEnabled?"ON":"OFF");
-  menuRow(50,line,"BROADCAST LOOK + DISCOVER PEERS",false);
+  menuRow(84,line,"BROADCAST LOOK + DISCOVER PEERS",false);
   if(!meshEnabled){
-    label(12,92,"TURN ON TO SEE NEARBY SQUACHMESH DEVICES",kMuted);
+    label(12,126,"TURN ON TO SEE NEARBY SQUACHMESH DEVICES",kMuted);
   }else if(meshPeerCount==0){
-    label(12,92,"SCANNING... NO PEERS YET",kMuted);
+    label(12,126,"SCANNING... NO PEERS YET",kMuted);
   }else{
-    for(uint8_t i=0;i<meshPeerCount&&i<4;++i){
-      const char* on=meshPeers[i].outfit<kOutfitCount?kOutfitNames[meshPeers[i].outfit]:"SQUACHY";
-      char sub[24];snprintf(sub,sizeof(sub),"SHADE %u  %ddBm",meshPeers[i].shade,meshPeers[i].rssi);
-      menuRow(84+i*30,on,sub,false);
+    const bool pager=meshPeerCount>kMeshPeersFit;
+    const int per=pager?(kMeshPeersFit-1):kMeshPeersFit;
+    const int pages=pager?((meshPeerCount+per-1)/per):1;
+    if(meshPage>=pages)meshPage=0;
+    for(int i=0;i<per;++i){
+      const int k=meshPage*per+i;
+      if(k>=(int)meshPeerCount)break;
+      const char* on=meshPeers[k].outfit<kOutfitCount?kOutfitNames[meshPeers[k].outfit]:"SQUACHY";
+      char sub[32];snprintf(sub,sizeof(sub),"%s  %ddBm",on,meshPeers[k].rssi);
+      menuRow(118+i*30,meshNickName(meshPeers[k].nick),sub,false);
     }
+    if(pager){char pg[28];snprintf(pg,sizeof(pg),"MORE  p.%d/%d",meshPage+1,pages);
+      menuRow(118+(kMeshPeersFit-1)*30,pg,"TAP FOR MORE PEERS",false);}
   }
   footer("BACK","","");
 }
 Cyd32UiAction touchMeshScreen(int x,int y){
   if(y>=kFooterY){if(x<108)backFromSettingsSubmenu();return Cyd32UiAction::None;}
-  if(y>=50&&y<84){meshEnabled=!meshEnabled;persistUiSettings();redraw=true;
-    Serial.printf("MESH,PRESENCE,%s\n",meshEnabled?"ON":"OFF");}
+  if(y>=50&&y<84){meshNick=(meshNick+1)%kMeshNickCount;persistUiSettings();redraw=true;
+    Serial.printf("MESH,NICK,%u,%s\n",meshNick,meshNickName(meshNick));return Cyd32UiAction::None;}
+  if(y>=84&&y<118){meshEnabled=!meshEnabled;persistUiSettings();redraw=true;
+    Serial.printf("MESH,PRESENCE,%s\n",meshEnabled?"ON":"OFF");return Cyd32UiAction::None;}
+  if(meshEnabled&&meshPeerCount>kMeshPeersFit){
+    const int per=kMeshPeersFit-1,pages=(meshPeerCount+per-1)/per;
+    const int slot=(y-118)/30;
+    if(slot==kMeshPeersFit-1){meshPage=(meshPage+1)%pages;redraw=true;}
+  }
   return Cyd32UiAction::None;
 }
 

@@ -29,30 +29,37 @@ static Cyd32UiAction tap(int x,int y){
 int main(){
   cyd32UiBegin();ticks(4);
 
-  // Off by default; screen invites turning it on.
+  // Off by default; nickname starts at SQUACHY; screen invites turning it on.
   assert(!cyd32UiMeshEnabled());
+  assert(cyd32UiMeshNick()==0);
   show(Screen::MeshScreen);
-  { std::string t=drawn();assert(has(t,"SQUASHMESH"));assert(has(t,"PRESENCE: OFF"));
-    assert(has(t,"TURN ON")); }
+  { std::string t=drawn();assert(has(t,"SQUASHMESH"));assert(has(t,"NICKNAME: SQUACHY"));
+    assert(has(t,"PRESENCE: OFF"));assert(has(t,"TURN ON")); }
 
-  // Tap the presence row -> ON, and the toggle is readable by main.
+  // Tap the nickname row (y50) -> cycles to BIGSY.
   assert(tap(150,66)==Cyd32UiAction::None);
+  assert(cyd32UiMeshNick()==1);
+  show(Screen::MeshScreen);
+  { std::string t=drawn();assert(has(t,"NICKNAME: BIGSY")); }
+
+  // Tap the presence row (y84) -> ON, readable by main.
+  assert(tap(150,100)==Cyd32UiAction::None);
   assert(cyd32UiMeshEnabled());
   show(Screen::MeshScreen);
   { std::string t=drawn();assert(has(t,"PRESENCE: ON"));assert(has(t,"NO PEERS YET")); }
 
-  // main pushes discovered peers; outfit index renders as its name.
+  // main pushes discovered peers; nick renders as the handle, outfit in the sub.
   Cyd32MeshPeer peers[2];
-  peers[0].outfit=18;peers[0].shade=2;peers[0].rssi=-42;   // OVER 9000
-  peers[1].outfit=3; peers[1].shade=0;peers[1].rssi=-77;   // TANOOKI
+  peers[0].outfit=18;peers[0].shade=2;peers[0].nick=3;peers[0].rssi=-42;  // STOMPER / OVER 9000
+  peers[1].outfit=3; peers[1].shade=0;peers[1].nick=8;peers[1].rssi=-77;  // YETI / TANOOKI
   cyd32UiSetMeshPeers(peers,2);
   show(Screen::MeshScreen);
-  { std::string t=drawn();assert(has(t,"OVER 9000"));assert(has(t,"-42dBm"));
-    assert(has(t,"TANOOKI"));assert(has(t,"-77dBm")); }
+  { std::string t=drawn();assert(has(t,"STOMPER"));assert(has(t,"OVER 9000"));assert(has(t,"-42dBm"));
+    assert(has(t,"YETI"));assert(has(t,"TANOOKI"));assert(has(t,"-77dBm")); }
 
-  // Setter mirrors main->UI and back.
-  cyd32UiSetMeshEnabled(false);
-  assert(!cyd32UiMeshEnabled());
+  // Setters mirror main->UI and back.
+  cyd32UiSetMeshNick(5);assert(cyd32UiMeshNick()==5);
+  cyd32UiSetMeshEnabled(false);assert(!cyd32UiMeshEnabled());
 
   printf("MESH_UI_OK\n");
   return 0;

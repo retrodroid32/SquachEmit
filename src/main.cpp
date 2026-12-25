@@ -884,6 +884,16 @@ static uint8_t meshBackground() {
   return 0;
 #endif
 }
+#if !defined(SQE_CYD32)
+static uint8_t g_meshNick = 0;   // headless boards hold the nick here
+#endif
+static uint8_t meshNickValue() {
+#if defined(SQE_CYD32)
+  return cyd32UiMeshNick();
+#else
+  return g_meshNick;
+#endif
+}
 
 class MeshScanCallbacks : public NimBLEScanCallbacks {
   void onResult(const NimBLEAdvertisedDevice* adv) override {
@@ -902,7 +912,8 @@ static MeshScanCallbacks g_meshScanCb;
 
 static void meshBroadcast() {
   if (!beginBle()) return;
-  const SquachMesh::Peer me = SqeMesh::appearanceFromLook(meshOutfit(), meshBackground());
+  SquachMesh::Peer me = SqeMesh::appearanceFromLook(meshOutfit(), meshBackground());
+  me.nick = meshNickValue();
   uint8_t body[SquachMesh::LEN_MAX];
   const size_t n = SquachMesh::encode(me, body);
   uint8_t mfg[2 + SquachMesh::LEN_MAX];
@@ -934,6 +945,7 @@ static void meshPushPeers() {
     if (g_meshPeers.e[i].used) {
       out[k].outfit = g_meshPeers.e[i].peer.outfit;
       out[k].shade  = g_meshPeers.e[i].peer.shade;
+      out[k].nick   = g_meshPeers.e[i].peer.nick;
       out[k].rssi   = g_meshPeers.e[i].rssi;
       ++k;
     }
@@ -975,9 +987,19 @@ static void meshSerial(const String& cmd) {
 #endif
     if (!on) meshStop();
     Serial.printf("MESH,PRESENCE,%s\n", on ? "ON" : "OFF");
+  } else if (cmd.startsWith("MESH NICK ") || cmd.startsWith("mesh nick ")) {
+    int n = cmd.substring(10).toInt();
+    if (n < 0) n = 0;
+#if defined(SQE_CYD32)
+    cyd32UiSetMeshNick((uint8_t)n);
+#else
+    g_meshNick = (uint8_t)(n % 10);
+    Preferences nvs; if (nvs.begin(kMeshNs, false)) { nvs.putUChar("nick", g_meshNick); nvs.end(); }
+#endif
+    Serial.printf("MESH,NICK,%u\n", meshNickValue());
   } else if (cmd.equalsIgnoreCase("MESH STATUS")) {
-    Serial.printf("MESH,STATUS,%s,PEERS,%u\n", meshEnabled() ? "ON" : "OFF",
-                  (unsigned)g_meshPeers.count());
+    Serial.printf("MESH,STATUS,%s,NICK,%u,PEERS,%u\n", meshEnabled() ? "ON" : "OFF",
+                  meshNickValue(), (unsigned)g_meshPeers.count());
   } else if (cmd.equalsIgnoreCase("MESH PEERS")) {
     for (size_t i = 0; i < 8; ++i) if (g_meshPeers.e[i].used) {
       const uint8_t* a = g_meshPeers.e[i].addr;
@@ -992,7 +1014,11 @@ static void meshSerial(const String& cmd) {
 }
 static void meshLoadPref() {
 #if !defined(SQE_CYD32)
-  Preferences nvs; if (nvs.begin(kMeshNs, true)) { g_meshOn = nvs.getBool("on", false); nvs.end(); }
+  Preferences nvs; if (nvs.begin(kMeshNs, true)) {
+    g_meshOn = nvs.getBool("on", false);
+    g_meshNick = nvs.getUChar("nick", 0);
+    nvs.end();
+  }
 #endif
 }
 #else  // !SQE_MESH
