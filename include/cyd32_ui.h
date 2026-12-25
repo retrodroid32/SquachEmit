@@ -51,6 +51,15 @@ int cyd32UiSuiteCategory();
 // Sweep Scope (SqeSweepScope value) chosen in Settings > Testing, and the
 // starred-case bit, so main.cpp filters a RUN ALL to the selected scope.
 uint8_t cyd32UiSweepScope();
+// Equipped Squachy outfit (0..21) and background (0..10), for the SquachMesh
+// appearance the emitter broadcasts.
+uint8_t cyd32UiOutfit();
+uint8_t cyd32UiBackground();
+// SquachMesh presence/discovery toggle + discovered-peer list (pushed by main).
+bool cyd32UiMeshEnabled();
+void cyd32UiSetMeshEnabled(bool on);
+struct Cyd32MeshPeer { uint8_t outfit; uint8_t shade; int8_t rssi; };
+void cyd32UiSetMeshPeers(const Cyd32MeshPeer* peers, uint8_t count);
 // "Report verdicts (SquashMesh)" toggle (Settings > Testing): main.cpp reads
 // it to decide whether a run announces cases and scores SquachWatch verdicts.
 bool cyd32UiStxReport();

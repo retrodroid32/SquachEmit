@@ -56,7 +56,7 @@ constexpr uint16_t kSkin=0xF60F,kSkinDark=0xCB88;
 
 enum class Screen : uint8_t { Home, Categories, Library, Duration, Details, Diagnostics, Favorites, History, Settings, Help, Identity, Recovery, Activity, Evidence, QuickFilter, Portrait, MainMenu, Outfits, OtaInfo, Backgrounds, BatteryCalibration, SuiteConfirm,
   ResumePrompt, LetterJump, TouchSetup, TouchTest, Tour, RawTxConfirm, LibraryMenu,
-  WifiManager, WifiKeyboard };
+  WifiManager, WifiKeyboard, MeshScreen };
 constexpr size_t kPageRows=4;
 
 // SquachWatch-style staged rendering: physical ST7798 panel is never
@@ -126,6 +126,7 @@ uint8_t settingsGroup=SG_LANDING;
 bool rawTxConfirm=true;              // ON: WifiRaw cases ask before transmitting
 uint8_t sweepScope=0;               // 0 ALL,1 RAW FRAMES,2 WIFI,3 BLE,4 POSITIVES,5 FAVORITES (saved pref)
 bool stxReport=false;               // ON: announce cases + score SquachWatch verdicts (SquashMesh)
+bool meshEnabled=false;             // ON: broadcast SquashMesh appearance + discover peers when idle
 Screen rawConfirmReturn=Screen::Home; // where CANCEL on the raw-TX gate goes back to
 Cyd32UiAction runOrConfirm();         // gates WifiRaw cases behind rawTxConfirmScreen
 bool openedFromMainMenu=false;
@@ -465,6 +466,7 @@ void persistUiSettings(){
     prefs.putBool("rawtxconf",rawTxConfirm);
     prefs.putUChar("sweepscope",sweepScope);
     prefs.putBool("stxreport",stxReport);
+    prefs.putBool("mesh",meshEnabled);
     prefs.end();
   }else Serial.println("WARN,SETTINGS_SAVE_UNAVAILABLE");
 }
@@ -1494,7 +1496,7 @@ void settingsScreen(){
     menuRow(85,line,"DEFAULT RANGE FOR RUN ALL");
     snprintf(line,sizeof(line),"REPORT VERDICTS: %s",stxReport?"ON":"OFF");
     menuRow(124,line,"SCORE SQUACHWATCH PASS/FAIL (SQUASHMESH)");
-    label(12,176,"RAW TX: SHIELDED, OWN-NETWORK ONLY",kYellow);
+    menuRow(163,"SQUASHMESH","PRESENCE + NEARBY PEERS");
     footer("BACK","","");return;
   }
   // SG_SYSTEM
@@ -2357,6 +2359,7 @@ Cyd32UiAction touchSettings(int x,int y){
         else if(row==1){sweepScope=(sweepScope+1)%6;persistUiSettings();}
         else if(row==2){stxReport=!stxReport;persistUiSettings();
           Serial.printf("VERDICT,REPORT,%s\n",stxReport?"ON":"OFF");}
+        else if(row==3)openSettingsSubmenu(Screen::MeshScreen);
         break;
       case SG_SYSTEM:
         if(row==0)openSettingsSubmenu(Screen::Identity);
@@ -2811,7 +2814,7 @@ void portraitPage(const char* active,uint32_t remaining,bool suite){
       if(settingsGroup==SG_LANDING){
         static const char* g[]={"APPEARANCE","DISPLAY & POWER","TESTING","SYSTEM"};
         static const char* gs[]={"THEME, TEXT SIZE, INVERT","BACKLIGHT, ANIMATION, DIM",
-                                 "RAW-TX CONFIRM, SCOPE","IDENTITY, TOUCH, WI-FI"};
+                                 "RAW-TX, SCOPE, VERDICTS, MESH","IDENTITY, TOUCH, WI-FI"};
         head=g[i];sub=gs[i];
       }else if(settingsGroup==SG_APPEARANCE){
         if(i==0){head="THEME";sub=theme[themeLevel];}
@@ -2826,6 +2829,7 @@ void portraitPage(const char* active,uint32_t remaining,bool suite){
         if(i==0){head="RAW-TX CONFIRM";sub=rawTxConfirm?"ON":"OFF";}
         else if(i==1){head="SWEEP SCOPE";sub=sc[sweepScope];}
         else if(i==2){head="REPORT VERDICTS";sub=stxReport?"ON":"OFF";}
+        else if(i==3){head="SQUASHMESH";sub=meshEnabled?"ON":"OFF";}
       }else{ // SG_SYSTEM
         if(i==0){head="SYNTHETIC IDENTITY";sub="LAST TX MAC";}
         else if(i==1){head="SCREEN & TOUCH";sub="CALIBRATE, TEST, DIMMING";}
@@ -3254,6 +3258,7 @@ void cyd32UiBegin(){
     rawTxConfirm=prefs.getBool("rawtxconf",true);
     sweepScope=prefs.getUChar("sweepscope",0);
     stxReport=prefs.getBool("stxreport",false);
+    meshEnabled=prefs.getBool("mesh",false);
     batteryOffsetMv=SqeBatteryCalibration::clampOffset(prefs.getInt("batoff_mv",0));
     batteryDisplayVolts=prefs.getBool("batshow_v",false);
     savedPortrait=prefs.getBool("portrait",false);
@@ -3527,6 +3532,47 @@ Cyd32UiAction touchWifiManager(int x,int y){
   return Cyd32UiAction::None;
 }
 
+// ---- SquashMesh presence + peers (Settings > Testing > SQUASHMESH) ----
+static Cyd32MeshPeer meshPeers[8];
+static uint8_t meshPeerCount=0;
+bool cyd32UiMeshEnabled(){return meshEnabled;}
+void cyd32UiSetMeshEnabled(bool on){
+  if(meshEnabled==on)return;
+  meshEnabled=on;persistUiSettings();
+  if(screen==Screen::MeshScreen)redraw=true;
+}
+void cyd32UiSetMeshPeers(const Cyd32MeshPeer* peers,uint8_t count){
+  if(count>8)count=8;
+  meshPeerCount=count;
+  for(uint8_t i=0;i<count;++i)meshPeers[i]=peers[i];
+  if(screen==Screen::MeshScreen)redraw=true;
+}
+void meshScreen(){
+  lcd.fillScreen(kBg);titleBar();
+  label(12,26,"SQUASHMESH",kVaporPink,2);
+  char line[48];
+  snprintf(line,sizeof(line),"PRESENCE: %s",meshEnabled?"ON":"OFF");
+  menuRow(50,line,"BROADCAST LOOK + DISCOVER PEERS",false);
+  if(!meshEnabled){
+    label(12,92,"TURN ON TO SEE NEARBY SQUACHMESH DEVICES",kMuted);
+  }else if(meshPeerCount==0){
+    label(12,92,"SCANNING... NO PEERS YET",kMuted);
+  }else{
+    for(uint8_t i=0;i<meshPeerCount&&i<4;++i){
+      const char* on=meshPeers[i].outfit<kOutfitCount?kOutfitNames[meshPeers[i].outfit]:"SQUACHY";
+      char sub[24];snprintf(sub,sizeof(sub),"SHADE %u  %ddBm",meshPeers[i].shade,meshPeers[i].rssi);
+      menuRow(84+i*30,on,sub,false);
+    }
+  }
+  footer("BACK","","");
+}
+Cyd32UiAction touchMeshScreen(int x,int y){
+  if(y>=kFooterY){if(x<108)backFromSettingsSubmenu();return Cyd32UiAction::None;}
+  if(y>=50&&y<84){meshEnabled=!meshEnabled;persistUiSettings();redraw=true;
+    Serial.printf("MESH,PRESENCE,%s\n",meshEnabled?"ON":"OFF");}
+  return Cyd32UiAction::None;
+}
+
 Cyd32UiAction cyd32UiTick(const char* active,uint32_t remaining,bool suite){
   if(!ready)return Cyd32UiAction::None;
   const uint32_t now=millis();
@@ -3636,6 +3682,7 @@ Cyd32UiAction cyd32UiTick(const char* active,uint32_t remaining,bool suite){
     else if(screen==Screen::Tour)tourScreen();
     else if(screen==Screen::WifiManager)wifiManagerScreen();
     else if(screen==Screen::WifiKeyboard)wifiKeyboardScreen();
+    else if(screen==Screen::MeshScreen)meshScreen();
     else libraryScreen(active,suite);
     lastCount=(active&&*active)?((remaining+999)/1000):UINT32_MAX;
     portraitLastCount=(active&&*active)?((remaining+999)/1000):UINT32_MAX;
@@ -3890,6 +3937,7 @@ Cyd32UiAction cyd32UiTick(const char* active,uint32_t remaining,bool suite){
     else if(screen==Screen::Tour)action=touchTour(x,y);
     else if(screen==Screen::WifiManager)action=touchWifiManager(x,y);
     else if(screen==Screen::WifiKeyboard)action=touchWifiKeyboard(x,y);
+    else if(screen==Screen::MeshScreen)action=touchMeshScreen(x,y);
     else action=touchLibrary(x,y,active&&*active);
     lastPress=now;
     // Only navigation/state changes request a full repaint. Every other
@@ -3939,7 +3987,8 @@ void cyd32UiStreamState(const char* activeId,uint32_t remainingMs,
        screen==Screen::TouchTest?"TOUCHTEST":
        screen==Screen::Tour?"TOUR":
        screen==Screen::WifiManager?"WIFIMGR":
-       screen==Screen::WifiKeyboard?"WIFIKB":"HOME";
+       screen==Screen::WifiKeyboard?"WIFIKB":
+       screen==Screen::MeshScreen?"MESH":"HOME";
   const Scenario* chosen=selected<kScenarioCount?&kScenarios[selected]:nullptr;
   const uint32_t petMs=(int32_t)(petUntil-now)>0?petUntil-now:0;
   Serial.printf("UI STATE 1 %s %u %u %u %s %u %s %lu %u %u %s %s %lu %lu\n",
@@ -4040,6 +4089,8 @@ void cyd32UiStreamState(const char* activeId,uint32_t remainingMs,
 size_t cyd32UiFavoriteCount(){return favoriteCount();}
 int cyd32UiSuiteCategory(){return suiteRequestCategory;}
 uint8_t cyd32UiSweepScope(){return sweepScope;}
+uint8_t cyd32UiOutfit(){return outfitLevel;}
+uint8_t cyd32UiBackground(){return backgroundLevel;}
 bool cyd32UiStxReport(){return stxReport;}
 void cyd32UiSetStxReport(bool on){
   if(stxReport==on)return;

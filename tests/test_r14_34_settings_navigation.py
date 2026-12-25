@@ -129,7 +129,7 @@ int main(){
         self.assertIn("else settingsGroup=SG_LANDING;",src)
         self.assertIn("screen=Screen::MainMenu;menuPage=0;settingsSubmenuFlow=false;",src)
         self.assertIn("settingsSubmenuFlow=false;",src)
-        self.assertEqual(src.count("if(x<108)backFromSettingsSubmenu();"),4) # + SCREEN & TOUCH
+        self.assertEqual(src.count("if(x<108)backFromSettingsSubmenu();"),5) # + SCREEN & TOUCH, SQUASHMESH
         self.assertIn("void openSettingsSubmenu(Screen destination)",src)
         self.assertIn("openSettingsSubmenu(Screen::BatteryCalibration)",src)
         self.assertIn("openSettingsSubmenu(Screen::Identity)",src)

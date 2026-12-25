@@ -27,6 +27,9 @@
 #include "sqe_suite_resume.h"
 #include "sqe_stx.h"
 #include "sqe_wifi_store.h"
+#if SQUACH_MESH
+#include "sqe_mesh.h"
+#endif
 #include <Preferences.h>
 #if defined(SQE_WAVESHARE_C5)
 #include "c5_ui.h"
@@ -850,6 +853,155 @@ void sqeSetStxReport(bool on) {
   Serial.printf("VERDICT,REPORT,%s\n", on ? "ON" : "OFF");
 }
 
+// ---- SquachMesh presence + peer discovery (idle only) ----
+#if SQUACH_MESH
+static SqeMesh::Table<8> g_meshPeers;
+static bool     g_meshOn = false;          // headless-board toggle (serial/NVS)
+static bool     g_meshAdvUp = false;       // presence advert currently set
+static uint32_t g_meshNextScan = 0;
+static uint32_t g_meshNextPush = 0;
+static const char* kMeshNs = "sqemesh";
+static const uint32_t kMeshScanMs = 1500, kMeshScanEvery = 4000, kMeshTtlMs = 20000;
+
+static bool meshEnabled() {
+#if defined(SQE_CYD32)
+  return cyd32UiMeshEnabled();
+#else
+  return g_meshOn;
+#endif
+}
+static uint8_t meshOutfit() {
+#if defined(SQE_CYD32)
+  return cyd32UiOutfit();
+#else
+  return 0;
+#endif
+}
+static uint8_t meshBackground() {
+#if defined(SQE_CYD32)
+  return cyd32UiBackground();
+#else
+  return 0;
+#endif
+}
+
+class MeshScanCallbacks : public NimBLEScanCallbacks {
+  void onResult(const NimBLEAdvertisedDevice* adv) override {
+    if (!adv || !adv->haveManufacturerData()) return;
+    const std::string md = adv->getManufacturerData();  // includes company ID
+    if (md.size() < 2) return;
+    const uint16_t cid = (uint16_t)((uint8_t)md[0] | ((uint8_t)md[1] << 8));
+    if (cid != SquachMesh::COMPANY_ID) return;
+    SquachMesh::Peer p;
+    if (!SquachMesh::decode((const uint8_t*)md.data() + 2, md.size() - 2, p)) return; // rejects SQT1
+    const uint8_t* mac = adv->getAddress().getBase()->val;
+    g_meshPeers.upsert(mac, p, (int8_t)adv->getRSSI(), millis());
+  }
+};
+static MeshScanCallbacks g_meshScanCb;
+
+static void meshBroadcast() {
+  if (!beginBle()) return;
+  const SquachMesh::Peer me = SqeMesh::appearanceFromLook(meshOutfit(), meshBackground());
+  uint8_t body[SquachMesh::LEN_MAX];
+  const size_t n = SquachMesh::encode(me, body);
+  uint8_t mfg[2 + SquachMesh::LEN_MAX];
+  mfg[0] = (uint8_t)(SquachMesh::COMPANY_ID & 0xFF);
+  mfg[1] = (uint8_t)(SquachMesh::COMPANY_ID >> 8);
+  memcpy(mfg + 2, body, n);
+  NimBLEAdvertisementData data;
+  data.setFlags(0x06);
+  data.setManufacturerData(mfg, 2 + n);
+  g_adv->stop();
+  g_adv->setAdvertisementData(data);
+  g_adv->start();
+  g_meshAdvUp = true;
+}
+
+static void meshStop() {
+  if (!g_meshAdvUp) return;
+  NimBLEScan* scan = NimBLEDevice::getScan();
+  if (scan) scan->stop();
+  g_adv->stop();
+  g_meshAdvUp = false;
+}
+
+static void meshPushPeers() {
+#if defined(SQE_CYD32)
+  Cyd32MeshPeer out[8];
+  uint8_t k = 0;
+  for (size_t i = 0; i < 8 && k < 8; ++i)
+    if (g_meshPeers.e[i].used) {
+      out[k].outfit = g_meshPeers.e[i].peer.outfit;
+      out[k].shade  = g_meshPeers.e[i].peer.shade;
+      out[k].rssi   = g_meshPeers.e[i].rssi;
+      ++k;
+    }
+  cyd32UiSetMeshPeers(out, k);
+#endif
+}
+
+// Called every loop. Presence + scanning run ONLY when fully idle, so the
+// mesh never contends with a test emission, an STX session, or a Wi-Fi link.
+static void meshTick() {
+  const bool idle = !g_active && !g_suite && !g_wifiSta;
+  if (!meshEnabled() || !idle) { meshStop(); return; }
+  const uint32_t now = millis();
+  if (!g_meshAdvUp) { meshBroadcast(); g_meshNextScan = now; }
+  if ((int32_t)(now - g_meshNextScan) >= 0) {
+    NimBLEScan* scan = NimBLEDevice::getScan();
+    if (scan) {
+      scan->setScanCallbacks(&g_meshScanCb, false);
+      scan->setActiveScan(false);
+      scan->start(kMeshScanMs, false);
+    }
+    g_meshNextScan = now + kMeshScanEvery;
+  }
+  g_meshPeers.expire(now, kMeshTtlMs);
+  if ((int32_t)(now - g_meshNextPush) >= 0) { meshPushPeers(); g_meshNextPush = now + 1000; }
+}
+
+// A test case is about to seize the radio: stand the mesh down until idle.
+static void meshPauseForTest() { meshStop(); }
+
+static void meshSerial(const String& cmd) {
+  if (cmd.equalsIgnoreCase("MESH ON") || cmd.equalsIgnoreCase("MESH OFF")) {
+    const bool on = cmd.endsWith("ON");
+#if defined(SQE_CYD32)
+    cyd32UiSetMeshEnabled(on);
+#else
+    g_meshOn = on;
+    Preferences nvs; if (nvs.begin(kMeshNs, false)) { nvs.putBool("on", on); nvs.end(); }
+#endif
+    if (!on) meshStop();
+    Serial.printf("MESH,PRESENCE,%s\n", on ? "ON" : "OFF");
+  } else if (cmd.equalsIgnoreCase("MESH STATUS")) {
+    Serial.printf("MESH,STATUS,%s,PEERS,%u\n", meshEnabled() ? "ON" : "OFF",
+                  (unsigned)g_meshPeers.count());
+  } else if (cmd.equalsIgnoreCase("MESH PEERS")) {
+    for (size_t i = 0; i < 8; ++i) if (g_meshPeers.e[i].used) {
+      const uint8_t* a = g_meshPeers.e[i].addr;
+      Serial.printf("MESH,PEER,%02X%02X%02X%02X%02X%02X,outfit=%u,shade=%u,%s,%ddBm\n",
+                    a[0],a[1],a[2],a[3],a[4],a[5], g_meshPeers.e[i].peer.outfit,
+                    g_meshPeers.e[i].peer.shade,
+                    g_meshPeers.e[i].peer.custom ? g_meshPeers.e[i].peer.name : "indexed",
+                    (int)g_meshPeers.e[i].rssi);
+    }
+    Serial.printf("MESH,PEERS,%u\n", (unsigned)g_meshPeers.count());
+  }
+}
+static void meshLoadPref() {
+#if !defined(SQE_CYD32)
+  Preferences nvs; if (nvs.begin(kMeshNs, true)) { g_meshOn = nvs.getBool("on", false); nvs.end(); }
+#endif
+}
+#else  // !SQUACH_MESH
+static void meshTick() {}
+static void meshPauseForTest() {}
+static void meshLoadPref() {}
+static void meshSerial(const String&) {}
+#endif // SQUACH_MESH
+
 // ---- Wi-Fi manager runtime ----
 static void wifiLoad() {
   Preferences nvs;
@@ -1067,6 +1219,7 @@ static bool startScenario(const Scenario* s, uint32_t duration = kDefaultMs) {
   if (g_active) finish("interrupted");
   stopTx();
   wifiDropForTest();  // a test case seizes the radio; station link (if any) ends
+  meshPauseForTest(); // and stand down SquachMesh presence/scan until idle
   ++g_caseNumber;
   g_address[0] = '\0';
   bool ok = false;
@@ -1339,6 +1492,7 @@ static void command(String cmd) {
     wifiJoin(wifiIndexFromArg(cmd.substring(10)));
     return;
   }
+  if (cmd.startsWith("MESH ") || cmd.startsWith("mesh ")) { meshSerial(cmd); return; }
   if (cmd.equalsIgnoreCase("PUSH ON")) { cyd32UiSetFramePush(true); return; }
   if (cmd.equalsIgnoreCase("PUSH OFF")) { cyd32UiSetFramePush(false); return; }
   if (cmd.equalsIgnoreCase("PUSH STATUS")) { cyd32UiPrintFramePushStatus(); return; }
@@ -1436,6 +1590,7 @@ void setup() {
   WiFi.mode(WIFI_OFF);
   stxLoadPref();  // restore the "Report verdicts (SquashMesh)" toggle
   wifiLoad();     // restore saved station-mode networks
+  meshLoadPref(); // restore the SquashMesh presence toggle (headless boards)
   #if defined(SQE_WAVESHARE_C5)
   Serial.printf("BOOT,SquachEmit," SQE_FIRMWARE_VERSION ",ESP32-C5-Waveshare-2.8,%u-CASES\n", (unsigned)kScenarioCount);
   printVersion();
@@ -1462,6 +1617,7 @@ void setup() {
 }
 
 void loop() {
+  meshTick();  // SquachMesh presence + peer discovery, self-gated to idle
   while (Serial.available() > 0) {
     const int ch = Serial.read();
     if (ch == '\n' || ch == '\r') {
