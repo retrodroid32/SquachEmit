@@ -6,8 +6,8 @@
 // SQE_BUILD_SHA is injected by CI as an unquoted 40-hex token
 // (-DSQE_BUILD_SHA=<git sha>). Local builds have no commit and report "local".
 
-// Unreleased mainline after the 172-case v1.1.0 public release.
-#define SQE_FIRMWARE_VERSION "v1.3.0-dev"
+// 459-case detection suite with SquashMesh + STX and the Wi-Fi manager.
+#define SQE_FIRMWARE_VERSION "v1.3.0"
 
 #define SQE_STR_INNER(x) #x
 #define SQE_STR(x) SQE_STR_INNER(x)
