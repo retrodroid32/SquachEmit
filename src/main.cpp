@@ -5,6 +5,8 @@
 #include <WiFi.h>
 #include <esp_wifi.h>
 #include <NimBLEDevice.h>
+#include <NimBLEScan.h>
+#include <esp_random.h>
 #include "scenarios.h"
 #include "rid_wifi_pack.h"
 #include "ap_mac_lifecycle.h"
@@ -23,6 +25,7 @@
 #include "sqe_serial_util.h"
 #include "scenario_library.h"
 #include "sqe_suite_resume.h"
+#include "sqe_stx.h"
 #include <Preferences.h>
 #if defined(SQE_WAVESHARE_C5)
 #include "c5_ui.h"
@@ -69,6 +72,22 @@ static uint8_t g_suiteScope = 0; // SqeSweepScope value for the active run
 static unsigned g_suiteDone = 0, g_suiteTotal = 0;
 static uint32_t g_suiteAt = 0;
 
+// ---- SquashMesh Test Extension (STX): optional pass/fail handoff ----
+// When the operator turns "Report verdicts (SquashMesh)" on, a suite run
+// announces each case over BLE (company 0xFFFF, magic SQT1) and scans the
+// inter-case gap for SquachWatch's WATCH_VERDICT, computing PASS/FAIL against
+// the catalog's expected label. Off by default; the wire format lives in
+// include/sqe_stx.h (spec: claude/SquachMesh-Test-Protocol.md).
+static bool     g_stxReport   = false;
+static uint16_t g_stxSession  = 0;
+static uint16_t g_stxCaseIdx  = SqeStx::kNoCase; // case awaiting a verdict
+static uint8_t  g_stxExpected = SqeStx::L_NONE;
+static volatile bool    g_stxSeen  = false;      // set by the scan callback
+static volatile uint8_t g_stxObserved = SqeStx::L_NONE;
+static volatile int8_t  g_stxRssi  = -128;
+static unsigned g_stxPass = 0, g_stxFail = 0, g_stxMissing = 0;
+static const char* kStxNs = "sqestx";
+
 // ---- Resume an interrupted suite (see sqe_suite_resume.h) ----
 // g_resumeSaved: a record is in NVS (so clearing costs a flash write only
 // when there is something to clear). g_resumeOffer: a record from the
@@ -98,11 +117,13 @@ static void dropResumeOffer() {
   cyd32UiClearResumeOffer();
 #endif
 }
+static void stxSessionEnd();  // defined with the STX runtime below
 // Every way a suite ends while powered goes through here, so only a power
 // loss or reset leaves a record behind for the next boot.
 static void dropSuite() {
   if (!g_suite) return;
   g_suite = false;
+  stxSessionEnd();  // no-op unless verdict reporting was on for this run
   clearResume();
 }
 static String g_line;
@@ -693,6 +714,132 @@ static bool suiteIncludes(size_t i) {
   return true;
 }
 
+// ---- STX runtime (guarded by g_stxReport) ----
+
+// Scan callback: pick WATCH_VERDICT adverts for the current session + case.
+class StxScanCallbacks : public NimBLEScanCallbacks {
+  void onResult(const NimBLEAdvertisedDevice* adv) override {
+    if (!adv || !adv->haveManufacturerData()) return;
+    const std::string md = adv->getManufacturerData(); // includes company ID
+    if (md.size() < 2) return;
+    const uint16_t cid = (uint16_t)((uint8_t)md[0] | ((uint8_t)md[1] << 8));
+    if (cid != SqeStx::kCompanyId) return;
+    SqeStx::Verdict v;
+    if (!SqeStx::decodeVerdict((const uint8_t*)md.data() + 2, md.size() - 2, &v)) return;
+    if (v.session != g_stxSession || v.caseIndex != g_stxCaseIdx) return;
+    g_stxObserved = v.observedLabel;
+    g_stxRssi = v.rssi;
+    g_stxSeen = true; // latest matching verdict wins
+  }
+};
+static StxScanCallbacks g_stxScanCb;
+
+static void stxSavePref() {
+  Preferences nvs;
+  if (nvs.begin(kStxNs, false)) { nvs.putBool("on", g_stxReport); nvs.end(); }
+}
+static void stxLoadPref() {
+  Preferences nvs;
+  if (nvs.begin(kStxNs, true)) { g_stxReport = nvs.getBool("on", false); nvs.end(); }
+}
+// On the CYD the toggle lives in the touch UI (persisted there, like Sweep
+// Scope); headless boards keep it in g_stxReport (serial STX ON/OFF + NVS).
+static bool stxReportEnabled() {
+#if defined(SQE_CYD32)
+  return cyd32UiStxReport();
+#else
+  return g_stxReport;
+#endif
+}
+
+// Advertise one EMIT_ANNOUNCE. Leaves the advert running; a BLE case's own
+// advertiseBle() stops/replaces it, while a WiFi/raw case leaves it up (the
+// spec wants ANNOUNCE repeated through WiFi cases, when the BLE radio is free).
+static void stxAnnounce(uint8_t phase, uint16_t caseIndex, uint8_t expected) {
+  if (!stxReportEnabled() || !beginBle()) return;
+  uint8_t pay[SqeStx::kAnnounceLen];
+  SqeStx::encodeAnnounce(pay, g_stxSession, sqeCatalogHash(), caseIndex, phase, expected);
+  uint8_t mfg[2 + SqeStx::kAnnounceLen];
+  mfg[0] = (uint8_t)(SqeStx::kCompanyId & 0xFF);
+  mfg[1] = (uint8_t)(SqeStx::kCompanyId >> 8);
+  memcpy(mfg + 2, pay, SqeStx::kAnnounceLen);
+  NimBLEAdvertisementData data;
+  data.setFlags(0x06);
+  data.setManufacturerData(mfg, sizeof(mfg));
+  g_adv->stop();
+  g_adv->setAdvertisementData(data);
+  g_adv->start();
+}
+
+// Begin listening for the just-finished case's verdict during the gap.
+static void stxBeginGapScan() {
+  if (!stxReportEnabled() || g_stxCaseIdx == SqeStx::kNoCase) return;
+  g_stxSeen = false;
+  NimBLEScan* scan = NimBLEDevice::getScan();
+  if (!scan) return;
+  scan->setScanCallbacks(&g_stxScanCb, true);
+  scan->setActiveScan(false);
+  scan->setInterval(100);
+  scan->setWindow(75);
+  scan->setDuplicateFilter(false);
+  scan->start(kSuiteGapMs, false); // non-blocking; onResult fires async
+}
+
+// Score the case that was awaiting a verdict, then clear the slot.
+static void stxFinalizeCase() {
+  if (!stxReportEnabled() || g_stxCaseIdx == SqeStx::kNoCase) return;
+  NimBLEScan* scan = NimBLEDevice::getScan();
+  if (scan) scan->stop();
+  const char* id = (g_stxCaseIdx < kScenarioCount) ? kScenarios[g_stxCaseIdx].id : "?";
+  if (g_stxSeen) {
+    const bool ok = SqeStx::pass(g_stxExpected, g_stxObserved);
+    if (ok) ++g_stxPass; else ++g_stxFail;
+    Serial.printf("VERDICT,%u,%s,%s,%s,%s,%d\n", (unsigned)g_stxCaseIdx, id,
+                  ok ? "PASS" : "FAIL", SqeStx::labelName(g_stxExpected),
+                  SqeStx::labelName(g_stxObserved), (int)g_stxRssi);
+  } else {
+    ++g_stxMissing;
+    Serial.printf("VERDICT,%u,%s,NONE_RECV,%s,,0\n", (unsigned)g_stxCaseIdx, id,
+                  SqeStx::labelName(g_stxExpected)); // no verdict != fail
+  }
+  g_stxCaseIdx = SqeStx::kNoCase;
+  g_stxSeen = false;
+}
+
+static void stxSessionBegin() {
+  if (!stxReportEnabled()) return;
+  do { g_stxSession = (uint16_t)esp_random(); } while (g_stxSession == 0);
+  g_stxCaseIdx = SqeStx::kNoCase;
+  g_stxPass = g_stxFail = g_stxMissing = 0;
+  Serial.printf("VERDICT,SESSION_BEGIN,%04X,%08lX\n",
+                g_stxSession, (unsigned long)sqeCatalogHash());
+  stxAnnounce(SqeStx::PHASE_BEGIN, SqeStx::kNoCase, SqeStx::L_NONE);
+}
+
+static void stxSessionEnd() {
+  if (!stxReportEnabled() || g_stxSession == 0) return;
+  stxFinalizeCase(); // score any case still outstanding
+  stxAnnounce(SqeStx::PHASE_END, SqeStx::kNoCase, SqeStx::L_NONE);
+  Serial.printf("VERDICT,SESSION_END,%04X,PASS,%u,FAIL,%u,NORECV,%u\n",
+                g_stxSession, g_stxPass, g_stxFail, g_stxMissing);
+  NimBLEScan* scan = NimBLEDevice::getScan();
+  if (scan) scan->stop();
+  if (g_adv) g_adv->stop();
+  g_stxSession = 0;
+}
+
+bool sqeStxReportEnabled() { return stxReportEnabled(); }
+void sqeSetStxReport(bool on) {
+  if (stxReportEnabled() == on) return;
+#if defined(SQE_CYD32)
+  cyd32UiSetStxReport(on);   // UI owns the toggle (and persists it) on the CYD
+#else
+  g_stxReport = on;
+  stxSavePref();
+#endif
+  Serial.printf("VERDICT,REPORT,%s\n", on ? "ON" : "OFF");
+}
+
 // One entry point for serial SUITE, the CYD confirm screen and the C5 button.
 // scope is a SqeSweepScope value limiting which cases run (ALL by default).
 static void startSuite(int category, uint8_t scope) {
@@ -716,6 +863,7 @@ static void startSuite(int category, uint8_t scope) {
   Serial.println("STATE,SUITE_START");
   Serial.printf("SUITE,%s,%u\n", category < 0 ? "ALL" :
                 deviceCategoryName(static_cast<DeviceCategory>(category)), g_suiteTotal);
+  stxSessionBegin();  // no-op unless verdict reporting is on
 }
 
 static unsigned suiteSize(int category, uint8_t scope) {
@@ -1053,6 +1201,12 @@ static void command(String cmd) {
   }
   if (cmd.equalsIgnoreCase("STOP")) { cancelAll(); return; }
 #if defined(SQE_CYD32)
+  if (cmd.equalsIgnoreCase("STX ON"))  { sqeSetStxReport(true);  return; }
+  if (cmd.equalsIgnoreCase("STX OFF")) { sqeSetStxReport(false); return; }
+  if (cmd.equalsIgnoreCase("STX STATUS")) {
+    Serial.printf("VERDICT,REPORT,%s\n", sqeStxReportEnabled() ? "ON" : "OFF");
+    return;
+  }
   if (cmd.equalsIgnoreCase("PUSH ON")) { cyd32UiSetFramePush(true); return; }
   if (cmd.equalsIgnoreCase("PUSH OFF")) { cyd32UiSetFramePush(false); return; }
   if (cmd.equalsIgnoreCase("PUSH STATUS")) { cyd32UiPrintFramePushStatus(); return; }
@@ -1148,6 +1302,7 @@ void setup() {
   const uint32_t t0 = millis();
   while (!Serial && millis() - t0 < 1800) delay(10);
   WiFi.mode(WIFI_OFF);
+  stxLoadPref();  // restore the "Report verdicts (SquashMesh)" toggle
   #if defined(SQE_WAVESHARE_C5)
   Serial.printf("BOOT,SquachEmit," SQE_FIRMWARE_VERSION ",ESP32-C5-Waveshare-2.8,%u-CASES\n", (unsigned)kScenarioCount);
   printVersion();
@@ -1202,11 +1357,13 @@ void loop() {
   if (g_active && now - g_started >= g_duration) {
     finish();
     g_suiteAt = millis() + kSuiteGapMs;
+    if (g_suite) stxBeginGapScan();  // listen for this case's verdict in the gap
 #if defined(SQE_CYD32)
     g_playlistAt = millis() + 3000UL;
 #endif
   }
   if (g_suite && !g_active && (int32_t)(millis() - g_suiteAt) >= 0) {
+    stxFinalizeCase();  // score the case whose gap just elapsed (if any)
     while (g_suiteNext < kScenarioCount && !suiteIncludes(g_suiteNext)) ++g_suiteNext;
     if (g_suiteNext >= kScenarioCount) {
       Serial.println("STATE,SUITE_DONE");
@@ -1216,6 +1373,10 @@ void loop() {
       // RESUME re-sends it rather than skipping it.
       saveResume(g_suiteNext, g_suiteDone);
       ++g_suiteDone;
+      // Announce the case before its radio starts so the watch can score it.
+      g_stxCaseIdx = (uint16_t)g_suiteNext;
+      g_stxExpected = SqeStx::labelCode(kScenarios[g_suiteNext].expected);
+      stxAnnounce(SqeStx::PHASE_CASE, (uint16_t)g_suiteNext, g_stxExpected);
       if (!startScenario(&kScenarios[g_suiteNext++],selectedDurationMs())) {
         dropSuite();
         Serial.println("STATE,SUITE_ABORTED");

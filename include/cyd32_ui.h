@@ -50,6 +50,10 @@ int cyd32UiSuiteCategory();
 // Sweep Scope (SqeSweepScope value) chosen in Settings > Testing, and the
 // starred-case bit, so main.cpp filters a RUN ALL to the selected scope.
 uint8_t cyd32UiSweepScope();
+// "Report verdicts (SquashMesh)" toggle (Settings > Testing): main.cpp reads
+// it to decide whether a run announces cases and scores SquachWatch verdicts.
+bool cyd32UiStxReport();
+void cyd32UiSetStxReport(bool on);
 bool cyd32UiIsFavorite(size_t index);
 // Suite position (1-based case number within the run), run size and a
 // rough time-left estimate; total 0 hides the progress display.

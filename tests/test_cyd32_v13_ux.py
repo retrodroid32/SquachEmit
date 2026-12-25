@@ -298,7 +298,7 @@ int main(){
         # Every in-power end of a suite goes through dropSuite() -> clearResume().
         # (the declaration plus the single assignment inside dropSuite)
         self.assertEqual(main.count("g_suite = false;") + main.count("g_suite=false;"), 2)
-        self.assertIn("static void dropSuite() {\n  if (!g_suite) return;\n  g_suite = false;\n  clearResume();", main)
+        self.assertIn("static void dropSuite() {\n  if (!g_suite) return;\n  g_suite = false;\n  stxSessionEnd();  // no-op unless verdict reporting was on for this run\n  clearResume();", main)
         # Boot only reports it; RF needs RESUME (serial) or the RESUME button.
         self.assertIn('Serial.printf("SUITE,RESUMABLE,%s,%u,%u\\n"', main)
         self.assertIn('cmd.equalsIgnoreCase("RESUME")', main)

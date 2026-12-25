@@ -123,6 +123,7 @@ uint8_t settingsGroup=SG_LANDING;
 // confirm, and remember a default sweep scope. Both persist to NVS.
 bool rawTxConfirm=true;              // ON: WifiRaw cases ask before transmitting
 uint8_t sweepScope=0;               // 0 ALL,1 RAW FRAMES,2 WIFI,3 BLE,4 POSITIVES,5 FAVORITES (saved pref)
+bool stxReport=false;               // ON: announce cases + score SquachWatch verdicts (SquashMesh)
 Screen rawConfirmReturn=Screen::Home; // where CANCEL on the raw-TX gate goes back to
 Cyd32UiAction runOrConfirm();         // gates WifiRaw cases behind rawTxConfirmScreen
 bool openedFromMainMenu=false;
@@ -461,6 +462,7 @@ void persistUiSettings(){
     prefs.putUChar("font",fontMode);
     prefs.putBool("rawtxconf",rawTxConfirm);
     prefs.putUChar("sweepscope",sweepScope);
+    prefs.putBool("stxreport",stxReport);
     prefs.end();
   }else Serial.println("WARN,SETTINGS_SAVE_UNAVAILABLE");
 }
@@ -1447,7 +1449,7 @@ void settingsScreen(){
     label(10,24,"SETTINGS",kVaporPink,2);
     menuRow(46,"APPEARANCE","THEME, TEXT SIZE, PANEL INVERT");
     menuRow(85,"DISPLAY & POWER","BACKLIGHT, ANIMATION, IDLE DIM");
-    menuRow(124,"TESTING","RAW-TX CONFIRM, SWEEP SCOPE");
+    menuRow(124,"TESTING","RAW-TX CONFIRM, SWEEP SCOPE, VERDICTS");
     menuRow(163,"SYSTEM","IDENTITY, SCREEN & TOUCH, BATTERY");
     footer("BACK","","");return;
   }
@@ -1488,7 +1490,9 @@ void settingsScreen(){
     const char* sc[]={"ALL CASES","RAW FRAMES","WIFI ONLY","BLE ONLY","POSITIVES","FAVORITES"};
     snprintf(line,sizeof(line),"SWEEP SCOPE: %s",sc[sweepScope]);
     menuRow(85,line,"DEFAULT RANGE FOR RUN ALL");
-    label(12,150,"RAW TX: SHIELDED, OWN-NETWORK ONLY",kYellow);
+    snprintf(line,sizeof(line),"REPORT VERDICTS: %s",stxReport?"ON":"OFF");
+    menuRow(124,line,"SCORE SQUACHWATCH PASS/FAIL (SQUASHMESH)");
+    label(12,176,"RAW TX: SHIELDED, OWN-NETWORK ONLY",kYellow);
     footer("BACK","","");return;
   }
   // SG_SYSTEM
@@ -2348,6 +2352,8 @@ Cyd32UiAction touchSettings(int x,int y){
       case SG_TESTING:
         if(row==0){rawTxConfirm=!rawTxConfirm;persistUiSettings();}
         else if(row==1){sweepScope=(sweepScope+1)%6;persistUiSettings();}
+        else if(row==2){stxReport=!stxReport;persistUiSettings();
+          Serial.printf("VERDICT,REPORT,%s\n",stxReport?"ON":"OFF");}
         break;
       case SG_SYSTEM:
         if(row==0)openSettingsSubmenu(Screen::Identity);
@@ -2815,6 +2821,7 @@ void portraitPage(const char* active,uint32_t remaining,bool suite){
       }else if(settingsGroup==SG_TESTING){
         if(i==0){head="RAW-TX CONFIRM";sub=rawTxConfirm?"ON":"OFF";}
         else if(i==1){head="SWEEP SCOPE";sub=sc[sweepScope];}
+        else if(i==2){head="REPORT VERDICTS";sub=stxReport?"ON":"OFF";}
       }else{ // SG_SYSTEM
         if(i==0){head="SYNTHETIC IDENTITY";sub="LAST TX MAC";}
         else if(i==1){head="SCREEN & TOUCH";sub="CALIBRATE, TEST, DIMMING";}
@@ -3241,6 +3248,7 @@ void cyd32UiBegin(){
     fontMode=prefs.getUChar("font",1);
     rawTxConfirm=prefs.getBool("rawtxconf",true);
     sweepScope=prefs.getUChar("sweepscope",0);
+    stxReport=prefs.getBool("stxreport",false);
     batteryOffsetMv=SqeBatteryCalibration::clampOffset(prefs.getInt("batoff_mv",0));
     batteryDisplayVolts=prefs.getBool("batshow_v",false);
     savedPortrait=prefs.getBool("portrait",false);
@@ -3901,6 +3909,12 @@ void cyd32UiStreamState(const char* activeId,uint32_t remainingMs,
 size_t cyd32UiFavoriteCount(){return favoriteCount();}
 int cyd32UiSuiteCategory(){return suiteRequestCategory;}
 uint8_t cyd32UiSweepScope(){return sweepScope;}
+bool cyd32UiStxReport(){return stxReport;}
+void cyd32UiSetStxReport(bool on){
+  if(stxReport==on)return;
+  stxReport=on;persistUiSettings();
+  if(screen==Screen::Settings&&settingsGroup==SG_TESTING)redraw=true;
+}
 bool cyd32UiIsFavorite(size_t index){return isFavorite(index);}
 void cyd32UiOfferResume(int cat,unsigned done,unsigned total){
   resumeOffered=total>0&&done<total;
