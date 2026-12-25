@@ -238,14 +238,14 @@ def publish_workbench(output: Path) -> None:
         shutil.copyfile(path, out / name)
     # The public page verifies LAB transmitter firmware as well as stable.
     # The firmware manifest (tests/cases.json) must match the active profile.
-    # The site catalog stays pinned to the reviewed R14.39 369-case source so a
+    # The site catalog stays pinned to the reviewed R14.39 459-case source so a
     # Workbench deployment never silently changes firmware metadata.
-    cases = root / 'workbench' / 'catalog-369.json'
+    cases = root / 'workbench' / 'catalog-459.json'
     content = json.loads(cases.read_text(encoding='utf-8'))
     stable = json.loads((root / 'tests' / 'cases.json').read_text(encoding='utf-8'))
     profile = json.loads((root / 'tools' / 'active_firmware_profile.json').read_text(encoding='utf-8'))
-    if not isinstance(content,list) or len(content) != 369:
-        raise ValueError('Workbench requires all 369 reviewed R14.39 signal cases')
+    if not isinstance(content,list) or len(content) != 459:
+        raise ValueError('Workbench requires all 459 reviewed R14.39 signal cases')
     if not isinstance(stable,list) or len(stable) != profile.get('scenario_count'):
         raise ValueError('Stable firmware catalog must retain its own verified profile')
     ids = [case.get('id') for case in content]
@@ -273,7 +273,7 @@ def build(source_manifest: Path, output: Path) -> dict:
     if not isinstance(data.get('sources'),list): raise ValueError('sources must be a list')
     if output.exists(): shutil.rmtree(output)
     output.mkdir(parents=True)
-    for filename in ('index.html','style.css','version-check.js','app.js'):
+    for filename in ('index.html','style.css','version-check.js','port-memory.js','app.js'):
         shutil.copyfile(SOURCE/filename, output/filename)
     publish_workbench(output)
     (output/'.nojekyll').write_bytes(b'')

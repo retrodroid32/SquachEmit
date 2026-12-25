@@ -34,7 +34,8 @@ inline bool sqeOuiFriendlyName(const Scenario& s,char* out,size_t cap){
   const char* hex=oui+4;
   // Vendor ends where the provenance wording starts.
   size_t vendorLen=std::strlen(head);
-  const char* cuts[]={" upstream v1.50"," v1.50"," fork-only"};
+  const char* cuts[]={" upstream v1.50"," upstream v1.52"," upstream v1.54",
+    " v1.50"," v1.52"," v1.54"," fork-only"};
   for(const char* cut:cuts){
     const char* at=std::strstr(head,cut);
     if(at&&(size_t)(at-head)<vendorLen)vendorLen=(size_t)(at-head);
@@ -43,7 +44,7 @@ inline bool sqeOuiFriendlyName(const Scenario& s,char* out,size_t cap){
   static const Word words[]={{"ALPR-","plate reader"},{"AXON-","police gear"},
     {"CAMERA-","camera"},{"DRONE-","drone"},{"FLOCK-","ALPR"},{"HACKER-","hacker tool"},
     {"LISTENER-","speaker"},{"META-","glasses"},{"RAVEN-","gunshot sensor"},
-    {"RING-","camera"},{"SKIMMER-","module"}};
+    {"RECORDER-","recorder"},{"RING-","camera"},{"SKIMMER-","module"}};
   const char* word="device";
   for(const Word& w:words)if(sqeStarts(type,w.key)){word=w.word;break;}
   std::snprintf(out,cap,"%.*s %s %s",(int)vendorLen,head,word,hex);
@@ -72,6 +73,11 @@ inline void scenarioDeviceName(const Scenario& s,char* out,size_t cap){
     name=std::strstr(id,"ANAFIUSA")?"Parrot ANAFI USA":"Parrot ANAFI";
   }else if(sqeStarts(id,"RID-")||std::strcmp(id,"BLE-DRONE")==0){
     name="OpenDroneID";
+  }else if(std::strcmp(id,"BLE-HACKER-BISCUIT")==0){
+    name="Biscuit wardriver";
+  }else if(std::strstr(id,"WARDRIVE")||std::strstr(id,"IOSESP")||
+           std::strstr(id,"WDBRIDGE")||std::strstr(id,"WDLINKED")){
+    name="WardriveESP / GhostESP";
   }else if(sqeStarts(id,"BLE-HACKER-")||std::strcmp(id,"BLE-NEG-FLIP-MFG")==0){
     name="Flipper Zero";
   }else if(sqeStarts(id,"WIFI-HACKER-PAGER")||sqeStarts(id,"WIFI-NEG-PAGER")){
@@ -80,6 +86,12 @@ inline void scenarioDeviceName(const Scenario& s,char* out,size_t cap){
     name="Wi-Fi Pineapple";
   }else if(std::strcmp(id,"WIFI-HACKER-PWN")==0){
     name="ESP Deauther";
+  }else if(std::strcmp(id,"WIFI-HACKER-PWNAGOTCHI")==0){
+    name="Pwnagotchi";
+  }else if(std::strcmp(id,"WIFI-HACKER-EVILTWIN")==0){
+    name="Evil Twin AP";
+  }else if(std::strcmp(id,"WIFI-HACKER-DEAUTH")==0){
+    name="Deauth Burst";
   }else if(sqeStarts(id,"BLE-FLOCK-")||sqeStarts(id,"WIFI-FLOCK")||
            std::strcmp(id,"BLE-NEG-BARE9")==0){
     name="Flock Safety";
@@ -87,6 +99,18 @@ inline void scenarioDeviceName(const Scenario& s,char* out,size_t cap){
     name="Flock Penguin";
   }else if(std::strcmp(id,"WIFI-NEG-FLOCKHART")==0){
     name="Flock Safety control";
+  }else if(sqeStarts(id,"BLE-CAMERA-")){
+    name=std::strstr(id,"ARLO")?"Arlo camera (BLE ID)":
+         std::strstr(id,"HIKVISION")?"Hikvision camera (BLE ID)":
+         std::strstr(id,"VERKADA")?"Verkada camera (BLE ID)":
+         std::strstr(id,"GOPRO")?"GoPro camera (BLE ID)":
+         std::strstr(id,"INSTA360")?"Insta360 camera (BLE ID)":
+         std::strstr(id,"AXIS")?"Axis camera (BLE ID)":
+         std::strstr(id,"YI")?"Yi camera (BLE ID)":"Camera (BLE ID)";
+  }else if(std::strcmp(id,"BLE-RECORDER-PLAUD")==0){
+    name="PLAUD voice recorder";
+  }else if(std::strcmp(id,"BLE-META-HEYCYAN")==0){
+    name="HeyCyan camera glasses";
   }else if(sqeStarts(id,"BLE-META-")){
     name=std::strstr(id,"LUXOTTICA")?"Ray-Ban / Luxottica":
          std::strstr(id,"SNAP")?"Snap Spectacles":
@@ -103,6 +127,10 @@ inline void scenarioDeviceName(const Scenario& s,char* out,size_t cap){
     name="Samsung SmartTag";
   }else if(sqeStarts(id,"BLE-TILE")){
     name="Tile Tracker";
+  }else if(sqeStarts(id,"BLE-TRACK")){
+    name="Pebblebee Tracker";
+  }else if(std::strcmp(id,"BLE-GOOGLE-SVCDATA")==0){
+    name="Google Tracker";
   }else if(std::strcmp(id,"BLE-GOOGLE")==0){
     name="Eddystone / Google control";
   }else if(sqeStarts(id,"BLE-IBEACON")||sqeStarts(id,"BLE-NEG-IBEACON")){
@@ -111,6 +139,10 @@ inline void scenarioDeviceName(const Scenario& s,char* out,size_t cap){
     name="Apple Find My control";
   }else if(std::strcmp(id,"BLE-NEG-DRONE-UUID")==0){
     name="OpenDroneID control";
+  }else if(sqeStarts(id,"BLE-AXON-GAP")){
+    name="LE equipment (name guess)";
+  }else if(std::strcmp(id,"BLE-AXON-BODYWORN")==0){
+    name="Utility BodyWorn";
   }else if(sqeStarts(id,"BLE-AXON")||sqeStarts(id,"WIFI-AXON")||
            sqeStarts(id,"WIFI-NEG-AXON")){
     name="Axon Body Camera";

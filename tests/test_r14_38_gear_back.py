@@ -41,31 +41,28 @@ static void openSettings(){
 }
 int main(){
   cyd32UiBegin();idle();
-  touch(20,8);mark("gear_page_one");
-  touch(150,60);mark("gear_library");
-  touch(50,226);mark("back_gear_library");
-  touch(150,99);mark("gear_quick");
-  touch(50,226);mark("back_gear_quick");
-  touch(150,138);mark("gear_favorites");
-  touch(50,226);mark("back_gear_favorites");
-  touch(150,177);mark("gear_history");
-  touch(50,226);mark("back_gear_history");
-  touch(150,60);touch(150,60);mark("nested_library");
-  touch(50,226);mark("back_nested_library");
-  touch(250,34);mark("nested_quick");
-  touch(50,226);mark("back_nested_quick");
-  touch(50,226);mark("back_nested_categories");
-  touch(50,226);touch(50,226);mark("home_library");
-  touch(50,226);mark("back_home_library");
-  touch(290,8);touch(20,8);mark("portrait_gear");
-  touch(150,85);mark("portrait_library");
-  touch(40,300);mark("portrait_back_library");
-  touch(150,134);mark("portrait_quick");
-  touch(40,300);mark("portrait_back_quick");
-  touch(150,183);mark("portrait_favorites");
-  touch(40,300);mark("portrait_back_favorites");
-  touch(150,232);mark("portrait_history");
-  touch(40,300);mark("portrait_back_history");
+  // The operational screens now live under the LIBRARY submenu; opening one
+  // and backing out returns to LIBRARY, and LIBRARY backs to the Main Menu.
+  touch(20,8);mark("menu");                 // MENU
+  touch(150,104);mark("library");           // Main Menu row 1 -> LIBMENU
+  touch(150,65);mark("lib_testlib");        // LIBRARY row 0 -> CATEGORIES
+  touch(50,226);mark("back_testlib");       // -> LIBMENU
+  touch(150,104);mark("lib_quick");         // LIBRARY row 1 -> QUICKFILTER
+  touch(50,226);mark("back_quick");         // -> LIBMENU
+  touch(150,143);mark("lib_favorites");     // LIBRARY row 2 -> FAVORITES
+  touch(50,226);mark("back_favorites");     // -> LIBMENU
+  touch(150,182);mark("lib_history");       // LIBRARY row 3 -> HISTORY
+  touch(50,226);mark("back_history");       // -> LIBMENU
+  touch(50,226);mark("lib_back_menu");      // LIBMENU BACK -> MENU
+  // Nested shortcut: TEST LIBRARY -> SIGNALS list and back to TEST LIBRARY.
+  touch(150,104);touch(150,65);mark("to_categories"); // LIBRARY -> CATEGORIES
+  touch(150,60);mark("nested_signals");     // category row -> SIGNALS (Library)
+  touch(50,226);mark("back_signals");       // -> CATEGORIES
+  // Portrait: same LIBRARY submenu flow.
+  touch(290,8);touch(20,8);mark("p_menu");  // rotate + open menu
+  touch(150,130);mark("p_library");         // Main Menu row 1 -> LIBMENU
+  touch(150,85);mark("p_testlib");          // LIBRARY row 0 -> CATEGORIES
+  touch(40,300);mark("p_back_testlib");     // -> LIBMENU
   return 0;
 }
 """
@@ -91,31 +88,24 @@ int main(){
             more=int(device.group(1).split()[-1]) if device else None
             states[name]=state.group(1)
         wanted={
-          "gear_page_one": "MENU",
-          "gear_library": "CATEGORIES",
-          "back_gear_library": "MENU",
-          "gear_quick": "QUICKFILTER",
-          "back_gear_quick": "MENU",
-          "gear_favorites": "FAVORITES",
-          "back_gear_favorites": "MENU",
-          "gear_history": "HISTORY",
-          "back_gear_history": "MENU",
-          "nested_library": "LIBRARY",
-          "back_nested_library": "CATEGORIES",
-          "nested_quick": "QUICKFILTER",
-          "back_nested_quick": "CATEGORIES",
-          "back_nested_categories": "MENU",
-          "home_library": "CATEGORIES",
-          "back_home_library": "HOME",
-          "portrait_gear": "MENU",
-          "portrait_library": "CATEGORIES",
-          "portrait_back_library": "MENU",
-          "portrait_quick": "QUICKFILTER",
-          "portrait_back_quick": "MENU",
-          "portrait_favorites": "FAVORITES",
-          "portrait_back_favorites": "MENU",
-          "portrait_history": "HISTORY",
-          "portrait_back_history": "MENU"
+          "menu": "MENU",
+          "library": "LIBMENU",
+          "lib_testlib": "CATEGORIES",
+          "back_testlib": "LIBMENU",
+          "lib_quick": "QUICKFILTER",
+          "back_quick": "LIBMENU",
+          "lib_favorites": "FAVORITES",
+          "back_favorites": "LIBMENU",
+          "lib_history": "HISTORY",
+          "back_history": "LIBMENU",
+          "lib_back_menu": "MENU",
+          "to_categories": "CATEGORIES",
+          "nested_signals": "LIBRARY",
+          "back_signals": "CATEGORIES",
+          "p_menu": "MENU",
+          "p_library": "LIBMENU",
+          "p_testlib": "CATEGORIES",
+          "p_back_testlib": "LIBMENU",
         }
         self.assertEqual(states,wanted)
 

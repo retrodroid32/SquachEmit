@@ -98,7 +98,7 @@ jobs:
       - name: Build Waveshare ESP32-C5 touch firmware
         run: |
           arduino-cli compile --fqbn "esp32:esp32:esp32c5:FlashSize=16M,PSRAM=enabled,PartitionScheme=app3M_fat9M_16MB" \
-            --build-property "build.extra_flags=-DSQE_WAVESHARE_C5=1 -DSQE_BUILD_SHA=${GITHUB_SHA} -I${GITHUB_WORKSPACE}/include" \
+            --build-property "build.extra_flags=-DSQE_WAVESHARE_C5=1 -DSQE_MESH=1 -DSQE_BUILD_SHA=${GITHUB_SHA} -I${GITHUB_WORKSPACE}/include" \
             --libraries "${GITHUB_WORKSPACE}/lib" \
             --output-dir "${GITHUB_WORKSPACE}/dist/c5" .
       - uses: actions/upload-artifact@v4

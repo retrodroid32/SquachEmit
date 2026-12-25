@@ -60,7 +60,17 @@ class DroneProfileTests(unittest.TestCase):
         self.assertIn("WIFI_VND_IE_TYPE_BEACON", main)
         self.assertIn("RID-NO-OPERATOR", main)
         self.assertIn('strcmp(s->id, "BLE-IBEACON-V2") == 0', main)
-        self.assertNotIn("esp_wifi_80211_tx(", main)
+        # Raw 802.11 management-frame TX is an authorized, bounded
+        # detector-validation capability (WifiRaw kind). It must remain
+        # confined to the single documented rawTxOne() helper, which is
+        # driven only by the explicit-start serviceRawWifi() path -- never
+        # scattered through the firmware or fired on boot.
+        self.assertEqual(main.count("esp_wifi_80211_tx(WIFI_IF_STA"), 1)
+        tx_at = main.index("esp_wifi_80211_tx(WIFI_IF_STA")
+        helper_at = main.index("static void rawTxOne(")
+        next_fn_at = main.index("static bool startWifiRaw(")
+        self.assertTrue(helper_at < tx_at < next_fn_at,
+                        "esp_wifi_80211_tx must stay inside rawTxOne()")
 
 
 if __name__ == "__main__":

@@ -1,7 +1,14 @@
-"""R14.34 navigation: Settings submenu BACK must restore Settings page one.
+"""R14.34 navigation: grouped Settings (landing + per-group screens).
 
 Runs the real CYD3.2 renderer with the native TFT/XPT2046 mock. It checks
 touch sequences and the serial state model, not only source-code snippets.
+
+Settings is now a landing list of four groups (Appearance, Display & Power,
+Testing, System); the System group hosts Identity / Screen & Touch / Battery
+and a HELP footer. BACK from a group returns to the landing; BACK from the
+landing exits to the Main Menu. A child view opened from System returns to the
+System group (settingsGroup stays 4), and direct Help from the Main Menu still
+returns to the Main Menu.
 """
 import pathlib
 import re
@@ -15,7 +22,7 @@ MOCK=ROOT/"tools/readme_capture/include"
 
 
 class SettingsNavigationTests(unittest.TestCase):
-    def test_settings_back_from_identity_help_recovery_battery(self):
+    def test_grouped_settings_back_routes(self):
         cc=shutil.which("g++") or shutil.which("clang++")
         if not cc:self.skipTest("Host C++ compiler not installed")
         code=r"""
@@ -38,51 +45,36 @@ static void mark(const char* name){
   fprintf(stderr,"CHECKPOINT %s\n",name);
   cyd32UiStreamState(nullptr,0,false,true);
 }
-static void openSettings(){
-  touch(20,8);       // open Main Menu from header
-  touch(268,226);   // main menu page 2, items 5-8
-  touch(150,92);    // SETTINGS (main menu item 6)
-}
 int main(){
   cyd32UiBegin();idle();
-  openSettings();mark("settings0");
-  touch(158,226);mark("settings1"); // MORE > -> DISPLAY page
-  touch(155,132);mark("identity");  // identity on page 2
-  touch(50,226);mark("back_identity");
+  touch(20,8);mark("menu");             // header -> Main Menu
 
-  touch(158,226);mark("settings1_again");
-  touch(268,226);mark("help"); // HELP footer from SETTINGS / DISPLAY
-  touch(268,226);mark("recovery"); // Help -> Recovery
-  touch(50,226);mark("back_recovery"); // -> first Settings page
+  // LIBRARY submenu: operational screens return to LIBRARY, not Main Menu.
+  touch(150,104);mark("libmenu");       // Main Menu row 1 = LIBRARY
+  touch(150,65);mark("testlib");        // LIBRARY row 0 = TEST LIBRARY
+  touch(50,226);mark("back_testlib");   // BACK -> LIBRARY
+  touch(150,143);mark("favorites");     // LIBRARY row 2 = FAVORITES
+  touch(50,226);mark("back_fav");       // backToMenuOr -> LIBRARY
+  touch(50,226);mark("back_to_menu");   // LIBRARY BACK -> Main Menu
 
-  touch(158,226);mark("settings1_third");
-  touch(268,226);mark("help_again");
-  touch(50,226);mark("back_help");
+  // SETTINGS is Main Menu row 0; groups open from the landing.
+  touch(150,65);mark("settings");       // -> SETTINGS landing (group 0)
+  touch(150,65);mark("appearance");     // landing row 0 -> Appearance (group 1)
+  touch(268,226);mark("appearance_p2"); // NEXT -> Appearance page 2 (still group 1)
+  touch(150,65);mark("outfits");        // page 2 row 0 = SQUACHY OUTFITS
+  touch(50,226);mark("back_outfits");   // -> Appearance (group 1)
+  touch(50,226);mark("back_landing");   // group -> landing (group 0)
 
-  touch(270,226);mark("battery");
-  touch(50,226);mark("back_battery");
-  // Repeat from the first Settings page: BACK must never exit to MENU.
-  touch(270,226);mark("battery_again");
-  touch(50,226);mark("back_battery_again");
-  // Bounce through Identity -> Help -> Recovery: origin must stay Settings.
-  touch(158,226);mark("display_for_identity_chain");
-  touch(155,132);mark("chain_identity");
-  touch(150,226);mark("chain_help");
-  touch(268,226);mark("chain_recovery");
-  touch(50,226);mark("chain_back_to_settings");
+  // System children return to the System group.
+  touch(150,182);mark("system");        // landing row 3 -> System (group 4)
+  touch(150,65);mark("identity");       // System row 0 = IDENTITY
+  touch(50,226);mark("back_identity");  // -> System (group 4)
+  touch(50,226);mark("back_landing2");  // group -> landing (group 0)
+  touch(50,226);mark("main_menu");      // landing BACK -> Main Menu
 
-
-  // Cycling Settings pages still works both ways without opening a submenu.
-  touch(150,226);mark("settings2_cycle");
-  touch(150,226);mark("settings1_cycle");
-  touch(150,226);mark("settings_second_for_back");
-  touch(50,226);mark("back_second_to_first");
-
-  // Direct Help from global Main Menu must go back to Main Menu, NOT Settings.
-  touch(50,226);mark("main_menu_from_settings");
-  touch(268,226); // last page in 12-entry Main Menu
-  touch(150,87);mark("direct_help"); // item 10
-  touch(50,226);mark("back_direct_help");
+  // Health/Diagnostics from the Main Menu backs to the Main Menu.
+  touch(150,182);mark("health");        // Main Menu row 3 = HEALTH/DIAGNOSTICS
+  touch(50,226);mark("back_health");
   return 0;
 }
 """
@@ -105,47 +97,39 @@ int main(){
             state=re.search(r"^UI STATE 1 (\w+) ",payload,re.M)
             self.assertIsNotNone(state,(name,payload[:400]))
             device=re.search(r"^UI DEVICE 1 ([^\n]+)",payload,re.M)
-            more=int(device.group(1).split()[-1]) if device else None
-            states[name]=(state.group(1),more)
+            group=int(device.group(1).split()[-1]) if device else None
+            states[name]=(state.group(1),group)
         wanted={
-            "settings0":("SETTINGS",0),
-            "settings1":("SETTINGS",1),
+            "menu":("MENU",None),
+            "libmenu":("LIBMENU",None),
+            "testlib":("CATEGORIES",None),
+            "back_testlib":("LIBMENU",None),
+            "favorites":("FAVORITES",None),
+            "back_fav":("LIBMENU",None),
+            "back_to_menu":("MENU",None),
+            "settings":("SETTINGS",0),
+            "appearance":("SETTINGS",1),
+            "appearance_p2":("SETTINGS",1),
+            "outfits":("OUTFITS",None),
+            "back_outfits":("SETTINGS",1),  # backFromSettingsSubmenu restores Appearance
+            "back_landing":("SETTINGS",0),
+            "system":("SETTINGS",4),
             "identity":("IDENTITY",None),
-            "back_identity":("SETTINGS",0),
-            "settings1_again":("SETTINGS",1),
-            "help":("HELP",0),
-            "recovery":("RECOVERY",0),
-            "back_recovery":("SETTINGS",0),
-            "settings1_third":("SETTINGS",1),
-            "help_again":("HELP",0),
-            "back_help":("SETTINGS",0),
-            "battery":("BATCAL",None),
-            "back_battery":("SETTINGS",0),
-            "battery_again":("BATCAL",None),
-            "back_battery_again":("SETTINGS",0),
-            "display_for_identity_chain":("SETTINGS",1),
-            "chain_identity":("IDENTITY",None),
-            "chain_help":("HELP",0),
-            "chain_recovery":("RECOVERY",0),
-            "chain_back_to_settings":("SETTINGS",0),
-            "settings2_cycle":("SETTINGS",1),
-            "settings1_cycle":("SETTINGS",0),
-            "settings_second_for_back":("SETTINGS",1),
-            "back_second_to_first":("SETTINGS",0),
-            "main_menu_from_settings":("MENU",None),
-            "direct_help":("HELP",0),
-            "back_direct_help":("MENU",None),
+            "back_identity":("SETTINGS",4),
+            "back_landing2":("SETTINGS",0),
+            "main_menu":("MENU",None),
+            "health":("DIAGNOSTICS",None),
+            "back_health":("MENU",None),
         }
         self.assertEqual(states,wanted)
 
-    def test_all_settings_origin_back_routes_share_single_reset(self):
+    def test_settings_source_shape(self):
         src=(ROOT/"src"/"cyd32_ui.cpp").read_text(encoding="utf-8")
         self.assertIn("void backFromSettingsSubmenu()",src)
-        self.assertIn("if(settingsMore){settingsMore=false;}",src)
-        self.assertIn("else {screen=Screen::MainMenu;settingsSubmenuFlow=false;}",src)
-        self.assertIn("settingsMore=false;",src)
+        self.assertIn("else settingsGroup=SG_LANDING;",src)
+        self.assertIn("screen=Screen::MainMenu;menuPage=0;settingsSubmenuFlow=false;",src)
         self.assertIn("settingsSubmenuFlow=false;",src)
-        self.assertEqual(src.count("if(x<108)backFromSettingsSubmenu();"),3)
+        self.assertEqual(src.count("if(x<108)backFromSettingsSubmenu();"),5) # + SCREEN & TOUCH, SQUASHMESH
         self.assertIn("void openSettingsSubmenu(Screen destination)",src)
         self.assertIn("openSettingsSubmenu(Screen::BatteryCalibration)",src)
         self.assertIn("openSettingsSubmenu(Screen::Identity)",src)

@@ -14,3 +14,4 @@
 .serial-baud-row input{flex:1 1 165px;min-width:0;min-height:45px;padding:12px 13px;
   border:1px solid #37516a;border-radius:8px;background:#091320;color:white}
 #baudHint{margin:7px 0 0}
+.update-board{margin-top:12px}

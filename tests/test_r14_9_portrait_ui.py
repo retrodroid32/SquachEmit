@@ -50,8 +50,11 @@ int main(){
   assert(touch(58,31)==Cyd32UiAction::None);
   tick();assert(titlePixels()>0);
   cyd32UiStreamState(nullptr,0,false,true); // UI STATE 1 MENU
-  // Menu navigation to a real page remains functional.
-  assert(touch(110,78)==Cyd32UiAction::None);
+  // Menu navigation to a real page remains functional: LIBRARY (row 1) then
+  // TEST LIBRARY (row 0) now that the operational screens live under LIBRARY.
+  assert(touch(110,130)==Cyd32UiAction::None); // LIBRARY submenu
+  tick();
+  assert(touch(110,78)==Cyd32UiAction::None);  // TEST LIBRARY
   tick();
   cyd32UiStreamState(nullptr,0,false,true); // UI STATE 1 CATEGORIES
   // Top-left menu and back work on submenu.

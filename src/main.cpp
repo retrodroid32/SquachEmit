@@ -5,6 +5,8 @@
 #include <WiFi.h>
 #include <esp_wifi.h>
 #include <NimBLEDevice.h>
+#include <NimBLEScan.h>
+#include <esp_random.h>
 #include "scenarios.h"
 #include "rid_wifi_pack.h"
 #include "ap_mac_lifecycle.h"
@@ -12,12 +14,23 @@
 #include "dji_oui_lab.h"
 #include "uav_vendor_oui_lab.h"
 #include "squach_v150_oui_lab.h"
+#include "squach_v152_oui_lab.h"
+#include "squach_v154_oui_lab.h"
 #include "squach_v150_oui_extended.h"
 #include "squach_fork_oui_lab.h"
+#include "squach_ext_oui_lab.h"
+#include "sqe_raw_wifi.h"
 #include "sqe_build_info.h"
 #include "scenario_display.h"
 #include "sqe_serial_util.h"
 #include "scenario_library.h"
+#include "sqe_suite_resume.h"
+#include "sqe_stx.h"
+#include "sqe_wifi_store.h"
+#if SQE_MESH
+#include "sqe_mesh.h"
+#endif
+#include <Preferences.h>
 #if defined(SQE_WAVESHARE_C5)
 #include "c5_ui.h"
 #elif defined(SQE_CYD32)
@@ -59,8 +72,73 @@ static uint32_t g_playlistAt=0;
 static size_t g_suiteNext = 0;
 // -1 = whole catalog; otherwise only cases in this DeviceCategory.
 static int g_suiteCategory = -1;
+static uint8_t g_suiteScope = 0; // SqeSweepScope value for the active run
 static unsigned g_suiteDone = 0, g_suiteTotal = 0;
 static uint32_t g_suiteAt = 0;
+
+// ---- SquashMesh Test Extension (STX): optional pass/fail handoff ----
+// When the operator turns "Report verdicts (SquashMesh)" on, a suite run
+// announces each case over BLE (company 0xFFFF, magic SQT1) and scans the
+// inter-case gap for SquachWatch's WATCH_VERDICT, computing PASS/FAIL against
+// the catalog's expected label. Off by default; the wire format lives in
+// include/sqe_stx.h (spec: claude/SquachMesh-Test-Protocol.md).
+static bool     g_stxReport   = false;
+static uint16_t g_stxSession  = 0;
+static uint16_t g_stxCaseIdx  = SqeStx::kNoCase; // case awaiting a verdict
+static uint8_t  g_stxExpected = SqeStx::L_NONE;
+static volatile bool    g_stxSeen  = false;      // set by the scan callback
+static volatile uint8_t g_stxObserved = SqeStx::L_NONE;
+static volatile int8_t  g_stxRssi  = -128;
+static unsigned g_stxPass = 0, g_stxFail = 0, g_stxMissing = 0;
+static const char* kStxNs = "sqestx";
+
+// ---- Wi-Fi network manager (optional station mode for OTA / results) ----
+// Saved networks (sqe_wifi_store.h) the operator joins when idle. Station mode
+// shares the one radio with the SoftAP/raw-802.11 test emissions, so a join is
+// refused while a case or suite is running and is dropped when one starts.
+static SqeWifiStore::Store g_wifi{};
+static const char* kWifiNs = "sqewifi";
+static bool g_wifiSta = false;      // currently associated in station mode
+static void wifiPushUi();           // defined with the Wi-Fi runtime below
+
+// ---- Resume an interrupted suite (see sqe_suite_resume.h) ----
+// g_resumeSaved: a record is in NVS (so clearing costs a flash write only
+// when there is something to clear). g_resumeOffer: a record from the
+// previous boot that the user may RESUME or DISCARD; no RF until they do.
+static bool g_resumeSaved = false, g_resumeOffered = false;
+static SqeResume::Record g_resumeOffer{};
+static const char* kResumeNs = "sqesuite";
+static void saveResume(size_t next, unsigned done) {
+  const SqeResume::Record r = SqeResume::make(g_suiteCategory, next, done, g_suiteTotal,
+                                              kScenarioCount, sqeCatalogHash(), g_suiteScope);
+  Preferences nvs;
+  if (nvs.begin(kResumeNs, false)) {
+    g_resumeSaved = nvs.putBytes("rec", &r, sizeof(r)) == sizeof(r);
+    nvs.end();
+  }
+}
+static void clearResume() {
+  if (!g_resumeSaved) return;
+  Preferences nvs;
+  if (nvs.begin(kResumeNs, false)) { nvs.remove("rec"); nvs.end(); }
+  g_resumeSaved = false;
+}
+static void dropResumeOffer() {
+  if (!g_resumeOffered) return;
+  g_resumeOffered = false;
+#if defined(SQE_CYD32)
+  cyd32UiClearResumeOffer();
+#endif
+}
+static void stxSessionEnd();  // defined with the STX runtime below
+// Every way a suite ends while powered goes through here, so only a power
+// loss or reset leaves a record behind for the next boot.
+static void dropSuite() {
+  if (!g_suite) return;
+  g_suite = false;
+  stxSessionEnd();  // no-op unless verdict reporting was on for this run
+  clearResume();
+}
 static String g_line;
 static constexpr unsigned kMaxLine = 100;
 static bool g_lineOverflow = false;
@@ -102,7 +180,9 @@ static bool deriveIdentity(const Scenario* s, bool wifi, uint8_t out[6]) {
         wifi ? SquachIdentity::Radio::Wifi : SquachIdentity::Radio::Ble, out);
   const bool vendorPrefix = wifi && (SquachDjiOuiLab::find(s->id) ||
       SquachUavVendorLab::find(s->id) || SquachV150OuiLab::find(s->id) ||
-      SquachV150OuiExtended::find(s->id) || SquachForkOuiLab::find(s->id));
+      SquachV150OuiExtended::find(s->id) || SquachForkOuiLab::find(s->id) ||
+      SquachExtOuiLab::find(s->id) || SquachV152OuiLab::find(s->id) ||
+      SquachV154OuiLab::find(s->id));
   if (vendorPrefix) SquachIdentity::vendorSuffix(efuse, out);
   // The 37 original UAS OUI, 22 v1.50 and 10 fork-only fixtures
   // use source-pinned vendor prefixes; other cases remain LAA/static random.
@@ -121,6 +201,15 @@ static bool deriveIdentity(const Scenario* s, bool wifi, uint8_t out[6]) {
   }
   if (wifi && SquachForkOuiLab::find(s->id)) {
     if (!SquachForkOuiLab::apply(s->id,out)) return false;
+  }
+  if (wifi && SquachExtOuiLab::find(s->id)) {
+    if (!SquachExtOuiLab::apply(s->id,out)) return false;
+  }
+  if (wifi && SquachV152OuiLab::find(s->id)) {
+    if (!SquachV152OuiLab::apply(s->id,out)) return false;
+  }
+  if (wifi && SquachV154OuiLab::find(s->id)) {
+    if (!SquachV154OuiLab::apply(s->id,out)) return false;
   }
   SquachIdentity::text(out, g_address);
   return true;
@@ -339,6 +428,116 @@ static bool startWifiRemote(const Scenario* s) {
   return g_wifiVendorIE;
 }
 
+// ===================== Raw 802.11 management frames =====================
+// Detector-validation fixtures only (see include/sqe_raw_wifi.h): probe
+// requests, a pwnagotchi beacon, an evil-twin beacon pair and a bounded
+// broadcast deauth/disassoc burst. Every frame's transmitter (addr2) is this
+// board's synthetic test MAC; deauth targets broadcast (the least-targeted
+// form); rates are low and fixed; nothing runs except on an explicit RUN.
+// No ieee80211_raw_frame_sanity_check override: on current ESP-IDF that
+// symbol is strong and a second definition fails to link across all three
+// boards. Instead the STA interface MAC is set to the synthetic transmitter
+// (g_rawSrc) in startWifiRaw(), so every frame's addr2 already equals the
+// interface MAC and esp_wifi_80211_tx() accepts it unmodified. Only the
+// evil-twin pair's second beacon carries a different-vendor address, and it
+// carries it in addr3 (the BSSID SquachWatch reads), never addr2.
+
+static bool g_rawReady = false;      // WiFi is up in raw-TX mode
+static uint32_t g_rawLastTx = 0;     // last raw frame time
+static uint16_t g_rawSeq = 0;        // 802.11 sequence number
+static uint8_t g_rawToggle = 0;      // evil-twin / deauth-disassoc alternation
+static uint8_t g_rawSrc[6] = {};     // synthetic transmitter (addr2)
+static uint8_t g_rawBssid2[6] = {};  // evil-twin second vendor BSSID
+
+static void rawTxOne(const uint8_t* frame, size_t len) {
+#if defined(ARDUINO_ARCH_ESP32)
+  if (len) esp_wifi_80211_tx(WIFI_IF_STA, frame, len, false);
+#else
+  (void)frame; (void)len;
+#endif
+}
+
+static bool startWifiRaw(const Scenario* s) {
+  const uint8_t channel = s->code ? static_cast<uint8_t>(s->code) : 6;
+  if (channel < 1 || channel > 11) { wifiFailure("CHANNEL",ESP_ERR_INVALID_ARG); return false; }
+  // Derive the synthetic transmitter identity (probe cases apply the Flock
+  // vendor prefix here; the rest stay locally-administered/synthetic).
+  if (!deriveIdentity(s, true, g_rawSrc)) { wifiFailure("RAW_IDENTITY"); return false; }
+  // A second, different-vendor synthetic BSSID for the evil-twin pair.
+  g_rawBssid2[0] = 0x06;                       // locally administered, other vendor
+  g_rawBssid2[1] = (uint8_t)(g_rawSrc[1] ^ 0x55);
+  g_rawBssid2[2] = (uint8_t)(g_rawSrc[2] ^ 0xAA);
+  g_rawBssid2[3] = g_rawSrc[3]; g_rawBssid2[4] = g_rawSrc[4]; g_rawBssid2[5] = g_rawSrc[5];
+#if defined(ARDUINO_ARCH_ESP32)
+  WiFi.mode(WIFI_STA);
+  // Make addr2 == interface MAC: set the STA MAC to the synthetic
+  // transmitter while the interface is stopped, so no raw-frame sanity
+  // override is needed. (g_rawSrc is locally administered / unicast.)
+  esp_wifi_stop();
+  if (esp_wifi_set_mac(WIFI_IF_STA, g_rawSrc) != ESP_OK) {
+    wifiFailure("RAW_SET_MAC"); WiFi.mode(WIFI_OFF); return false;
+  }
+  if (esp_wifi_start() != ESP_OK) { wifiFailure("RAW_WIFI_START"); WiFi.mode(WIFI_OFF); return false; }
+  esp_wifi_set_promiscuous(true);              // allow management-frame TX
+  if (esp_wifi_set_channel(channel, WIFI_SECOND_CHAN_NONE) != ESP_OK) {
+    wifiFailure("RAW_CHANNEL"); esp_wifi_set_promiscuous(false); WiFi.mode(WIFI_OFF); return false;
+  }
+#endif
+  g_rawReady = true;
+  g_rawSeq = 0; g_rawToggle = 0; g_rawLastTx = 0;
+  SquachIdentity::text(g_rawSrc, g_address);
+  return true;
+}
+
+// One cadence step for the active raw case. Low, fixed rates: a deauth burst
+// here is ~8 frames/s (real tools send hundreds); the detector trips on 6
+// broadcast frames in 3 s, so this validates it with margin, not disruption.
+static void serviceRawWifi(const Scenario* s) {
+  if (!g_rawReady || !s) return;
+  const uint32_t now = millis();
+  const bool deauth = scenarioIs(s, "WIFI-HACKER-DEAUTH");
+  const uint32_t interval = deauth ? 250u : 200u;
+  if (g_rawLastTx && now - g_rawLastTx < interval) return;
+  g_rawLastTx = now;
+  uint8_t frame[160];
+  const uint8_t channel = s->code ? static_cast<uint8_t>(s->code) : 6;
+  if (deauth) {
+    // Two broadcast frames per step (~8/s): alternate deauth and disassoc,
+    // which the same tools send and the receiver counts together.
+    for (int i = 0; i < 2; ++i) {
+      size_t n = (g_rawToggle & 1)
+        ? SqeRawWifi::buildDisassoc(frame, sizeof(frame), g_rawSrc, SqeRawWifi::broadcast(), 7, g_rawSeq++)
+        : SqeRawWifi::buildDeauth(frame, sizeof(frame), g_rawSrc, SqeRawWifi::broadcast(), 7, g_rawSeq++);
+      rawTxOne(frame, n);
+      ++g_rawToggle;
+    }
+  } else if (scenarioIs(s, "WIFI-HACKER-PWNAGOTCHI")) {
+    // Beacon whose IEs carry the pwnd_tot + "name" JSON the receiver scans for.
+    static const char kJson[] = "{\"name\":\"SQE-PWN-LAB\",\"pwnd_tot\":0,\"pwnd_run\":0}";
+    uint8_t vie[64];
+    const size_t vlen = SqeRawWifi::buildVendorIe(vie, sizeof(vie),
+        (const uint8_t*)kJson, sizeof(kJson) - 1);
+    const size_t n = SqeRawWifi::buildBeacon(frame, sizeof(frame), g_rawSrc,
+        s->text ? s->text : "SQE-PWN", false, vie, vlen, g_rawSeq++, channel);
+    rawTxOne(frame, n);
+  } else if (scenarioIs(s, "WIFI-HACKER-EVILTWIN")) {
+    // Same SSID from two different-vendor BSSIDs: one Privacy-set, one open.
+    const bool enc = (g_rawToggle & 1) == 0;
+    const uint8_t* bss = enc ? g_rawSrc : g_rawBssid2;
+    // addr3 (BSSID) is the per-posture vendor; addr2 stays the interface MAC.
+    const size_t n = SqeRawWifi::buildBeacon(frame, sizeof(frame), bss,
+        s->text ? s->text : "SQE-EVILTWIN", enc, nullptr, 0, g_rawSeq++, channel,
+        g_rawSrc);
+    rawTxOne(frame, n);
+    ++g_rawToggle;
+  } else {
+    // Probe request from the (Flock-prefixed) synthetic transmitter.
+    const size_t n = SqeRawWifi::buildProbeReq(frame, sizeof(frame), g_rawSrc,
+        s->text, g_rawSeq++);
+    rawTxOne(frame, n);
+  }
+}
+
 static bool advertiseBle(const Scenario* s) {
   if (!beginBle()) return false;
   g_adv->stop();
@@ -362,10 +561,50 @@ static bool advertiseBle(const Scenario* s) {
         const uint8_t value[]={ (uint8_t)(!strcmp(s->id,"V150-BLE-GOOGLE-FMDN40")?0x40:0x41),
                                  0x53,0x51,0x45 };
         ok=data.setServiceData(NimBLEUUID((uint16_t)0xFEAA),value,sizeof(value));
-      }else ok = data.setCompleteServices(NimBLEUUID(s->code));
+      } else if (!strcmp(s->id,"BLE-FLOCK-GATT128")) {
+        // Flock accessory 128-bit GATT service, advertised as a full UUID.
+        ok=data.setCompleteServices(
+            NimBLEUUID("e8ccbb38-9532-46a8-9fe5-1814df172e6f"));
+      } else if (!strcmp(s->id,"BLE-FLOCK-GAP-NORDICDFU")) {
+        // Nordic legacy DFU service (Penguin battery mid-update). Stock does
+        // not key on it; flock-you does.
+        ok=data.setCompleteServices(
+            NimBLEUUID("00001530-1212-efde-1523-785feabcd123"));
+      } else if (!strcmp(s->id,"BLE-META-HEYCYAN")) {
+        // HeyCyan camera glasses 128-bit service, new in SquachWatch v1.52.0.
+        ok=data.setCompleteServices(
+            NimBLEUUID("7905fff0-b5ce-4e99-a40f-4b1e122d00d0"));
+      } else if (!strcmp(s->id,"BLE-HACKER-WDBRIDGE-UUID")) {
+        // Wardriver phone-bridge 128-bit service (GhostESPBridgeSv), new in
+        // SquachWatch v1.54.1. WardriveESP / GhostESP / Piglet all advertise it.
+        ok=data.setCompleteServices(
+            NimBLEUUID("47686f73-7445-5350-4272-696467655376"));
+      } else if (!strcmp(s->id,"BLE-HACKER-WDLINKED-UUID")) {
+        // Wardriver linked-mode 128-bit service (name dropped while a phone
+        // is attached), new in SquachWatch v1.54.1.
+        ok=data.setCompleteServices(
+            NimBLEUUID("0547686f-7374-4553-5042-726964675354"));
+      } else if (!strcmp(s->id,"BLE-TILE-SVCDATA") ||
+                 !strcmp(s->id,"BLE-GOOGLE-SVCDATA") ||
+                 !strcmp(s->id,"BLE-SAMSUNG-SVCDATA")) {
+        // Tracker ID carried as service DATA (AD 0x16): the transport real
+        // trackers use, a different receiver path than a service-UUID list.
+        const uint8_t value[]={0x53,0x51,0x45};  // "SQE" placeholder payload
+        ok=data.setServiceData(NimBLEUUID(s->code),value,sizeof(value));
+      } else ok = data.setCompleteServices(NimBLEUUID(s->code));
       break;
     case Kind::BleName:
-      ok = data.setName(s->text);
+      if (!strcmp(s->id,"BLE-HACKER-BISCUIT")) {
+        // Biscuit wardriver (CodeHedge): classified only by the PAIR of its
+        // name "Biscuit" and the Espressif-example 128-bit service UUID, new
+        // in SquachWatch v1.54.1. The UUID alone is on thousands of hobby
+        // gadgets, so both must be present.
+        ok = data.setName(s->text) &&
+             data.setCompleteServices(
+                 NimBLEUUID("4fafc201-1fb5-459e-8fcc-c5c9c331914b"));
+      } else {
+        ok = data.setName(s->text);
+      }
       break;
     case Kind::BleAppleNegative: {
       // A truncated iBeacon signature must not be classified as a full iBeacon.
@@ -431,6 +670,12 @@ static bool advertiseBle(const Scenario* s) {
 
 static void stopTx() {
   if (g_adv && g_bleInit) g_adv->stop();
+  if (g_rawReady) {
+#if defined(ARDUINO_ARCH_ESP32)
+    esp_wifi_set_promiscuous(false);
+#endif
+    g_rawReady = false;
+  }
   if (g_wifiVendorIE) {
     esp_wifi_set_vendor_ie(false, WIFI_VND_IE_TYPE_BEACON,
                            WIFI_VND_IE_ID_0, nullptr);
@@ -450,7 +695,7 @@ static void finish(const char* status = "ok") {
 }
 
 static void cancelAll() {
-  g_suite = false;
+  dropSuite();
 #if defined(SQE_CYD32)
   g_playlist=false;g_playlistPaused=false;g_playlistPauseRequested=false;
 #endif
@@ -458,18 +703,464 @@ static void cancelAll() {
   Serial.println("STATE,IDLE");
 }
 
+// Sweep Scope is a CYD-only setting; non-CYD boards always run the full scope
+// and have no favorites, so the cyd32Ui* symbols are compiled out there.
+static uint8_t currentSweepScope() {
+#if defined(SQE_CYD32)
+  return cyd32UiSweepScope();
+#else
+  return SqeSweepScope::All;
+#endif
+}
+static bool scopeFavorite(size_t i) {
+#if defined(SQE_CYD32)
+  return cyd32UiIsFavorite(i);
+#else
+  (void)i; return false;
+#endif
+}
 static bool suiteIncludes(size_t i) {
-  return g_suiteCategory < 0 ||
-         static_cast<int>(deviceCategory(kScenarios[i])) == g_suiteCategory;
+  if (!(g_suiteCategory < 0 ||
+        static_cast<int>(deviceCategory(kScenarios[i])) == g_suiteCategory)) return false;
+  if (!SqeSweepScope::includesScenario(kScenarios[i], g_suiteScope)) return false;
+  if (g_suiteScope == SqeSweepScope::Favorites && !scopeFavorite(i)) return false;
+  return true;
+}
+
+// ---- STX runtime (guarded by g_stxReport) ----
+
+// Scan callback: pick WATCH_VERDICT adverts for the current session + case.
+class StxScanCallbacks : public NimBLEScanCallbacks {
+  void onResult(const NimBLEAdvertisedDevice* adv) override {
+    if (!adv || !adv->haveManufacturerData()) return;
+    const std::string md = adv->getManufacturerData(); // includes company ID
+    if (md.size() < 2) return;
+    const uint16_t cid = (uint16_t)((uint8_t)md[0] | ((uint8_t)md[1] << 8));
+    if (cid != SqeStx::kCompanyId) return;
+    SqeStx::Verdict v;
+    if (!SqeStx::decodeVerdict((const uint8_t*)md.data() + 2, md.size() - 2, &v)) return;
+    if (v.session != g_stxSession || v.caseIndex != g_stxCaseIdx) return;
+    g_stxObserved = v.observedLabel;
+    g_stxRssi = v.rssi;
+    g_stxSeen = true; // latest matching verdict wins
+  }
+};
+static StxScanCallbacks g_stxScanCb;
+
+static void stxSavePref() {
+  Preferences nvs;
+  if (nvs.begin(kStxNs, false)) { nvs.putBool("on", g_stxReport); nvs.end(); }
+}
+static void stxLoadPref() {
+  Preferences nvs;
+  if (nvs.begin(kStxNs, true)) { g_stxReport = nvs.getBool("on", false); nvs.end(); }
+}
+// On the CYD the toggle lives in the touch UI (persisted there, like Sweep
+// Scope); headless boards keep it in g_stxReport (serial STX ON/OFF + NVS).
+static bool stxReportEnabled() {
+#if defined(SQE_CYD32)
+  return cyd32UiStxReport();
+#else
+  return g_stxReport;
+#endif
+}
+
+// Advertise one EMIT_ANNOUNCE. Leaves the advert running; a BLE case's own
+// advertiseBle() stops/replaces it, while a WiFi/raw case leaves it up (the
+// spec wants ANNOUNCE repeated through WiFi cases, when the BLE radio is free).
+static void stxAnnounce(uint8_t phase, uint16_t caseIndex, uint8_t expected) {
+  if (!stxReportEnabled() || !beginBle()) return;
+  uint8_t pay[SqeStx::kAnnounceLen];
+  SqeStx::encodeAnnounce(pay, g_stxSession, sqeCatalogHash(), caseIndex, phase, expected);
+  uint8_t mfg[2 + SqeStx::kAnnounceLen];
+  mfg[0] = (uint8_t)(SqeStx::kCompanyId & 0xFF);
+  mfg[1] = (uint8_t)(SqeStx::kCompanyId >> 8);
+  memcpy(mfg + 2, pay, SqeStx::kAnnounceLen);
+  NimBLEAdvertisementData data;
+  data.setFlags(0x06);
+  data.setManufacturerData(mfg, sizeof(mfg));
+  g_adv->stop();
+  g_adv->setAdvertisementData(data);
+  g_adv->start();
+}
+
+// Begin listening for the just-finished case's verdict during the gap.
+static void stxBeginGapScan() {
+  if (!stxReportEnabled() || g_stxCaseIdx == SqeStx::kNoCase) return;
+  g_stxSeen = false;
+  NimBLEScan* scan = NimBLEDevice::getScan();
+  if (!scan) return;
+  scan->setScanCallbacks(&g_stxScanCb, true);
+  scan->setActiveScan(false);
+  scan->setInterval(100);
+  scan->setWindow(75);
+  scan->setDuplicateFilter(false);
+  scan->start(kSuiteGapMs, false); // non-blocking; onResult fires async
+}
+
+// Score the case that was awaiting a verdict, then clear the slot.
+static void stxFinalizeCase() {
+  if (!stxReportEnabled() || g_stxCaseIdx == SqeStx::kNoCase) return;
+  NimBLEScan* scan = NimBLEDevice::getScan();
+  if (scan) scan->stop();
+  const char* id = (g_stxCaseIdx < kScenarioCount) ? kScenarios[g_stxCaseIdx].id : "?";
+  if (g_stxSeen) {
+    const bool ok = SqeStx::pass(g_stxExpected, g_stxObserved);
+    if (ok) ++g_stxPass; else ++g_stxFail;
+    Serial.printf("VERDICT,%u,%s,%s,%s,%s,%d\n", (unsigned)g_stxCaseIdx, id,
+                  ok ? "PASS" : "FAIL", SqeStx::labelName(g_stxExpected),
+                  SqeStx::labelName(g_stxObserved), (int)g_stxRssi);
+  } else {
+    ++g_stxMissing;
+    Serial.printf("VERDICT,%u,%s,NONE_RECV,%s,,0\n", (unsigned)g_stxCaseIdx, id,
+                  SqeStx::labelName(g_stxExpected)); // no verdict != fail
+  }
+  g_stxCaseIdx = SqeStx::kNoCase;
+  g_stxSeen = false;
+}
+
+static void stxSessionBegin() {
+  if (!stxReportEnabled()) return;
+  do { g_stxSession = (uint16_t)esp_random(); } while (g_stxSession == 0);
+  g_stxCaseIdx = SqeStx::kNoCase;
+  g_stxPass = g_stxFail = g_stxMissing = 0;
+  Serial.printf("VERDICT,SESSION_BEGIN,%04X,%08lX\n",
+                g_stxSession, (unsigned long)sqeCatalogHash());
+  stxAnnounce(SqeStx::PHASE_BEGIN, SqeStx::kNoCase, SqeStx::L_NONE);
+}
+
+static void stxSessionEnd() {
+  if (!stxReportEnabled() || g_stxSession == 0) return;
+  stxFinalizeCase(); // score any case still outstanding
+  stxAnnounce(SqeStx::PHASE_END, SqeStx::kNoCase, SqeStx::L_NONE);
+  Serial.printf("VERDICT,SESSION_END,%04X,PASS,%u,FAIL,%u,NORECV,%u\n",
+                g_stxSession, g_stxPass, g_stxFail, g_stxMissing);
+  NimBLEScan* scan = NimBLEDevice::getScan();
+  if (scan) scan->stop();
+  if (g_adv) g_adv->stop();
+  g_stxSession = 0;
+}
+
+bool sqeStxReportEnabled() { return stxReportEnabled(); }
+void sqeSetStxReport(bool on) {
+  if (stxReportEnabled() == on) return;
+#if defined(SQE_CYD32)
+  cyd32UiSetStxReport(on);   // UI owns the toggle (and persists it) on the CYD
+#else
+  g_stxReport = on;
+  stxSavePref();
+#endif
+  Serial.printf("VERDICT,REPORT,%s\n", on ? "ON" : "OFF");
+}
+
+// ---- SquachMesh presence + peer discovery (idle only) ----
+#if SQE_MESH
+static SqeMesh::Table<8> g_meshPeers;
+static bool     g_meshOn = false;          // headless-board toggle (serial/NVS)
+static bool     g_meshAdvUp = false;       // presence advert currently set
+static uint8_t  g_meshBody[SquachMesh::LEN_MAX]; // appearance body currently on air
+static size_t   g_meshBodyLen = 0;
+static uint32_t g_meshNextScan = 0;
+static uint32_t g_meshNextPush = 0;
+static const char* kMeshNs = "sqemesh";
+static const uint32_t kMeshScanMs = 1500, kMeshScanEvery = 4000, kMeshTtlMs = 20000;
+
+static bool meshEnabled() {
+#if defined(SQE_CYD32)
+  return cyd32UiMeshEnabled();
+#else
+  return g_meshOn;
+#endif
+}
+static uint8_t meshOutfit() {
+#if defined(SQE_CYD32)
+  return cyd32UiOutfit();
+#else
+  return 0;
+#endif
+}
+static uint8_t meshBackground() {
+#if defined(SQE_CYD32)
+  return cyd32UiBackground();
+#else
+  return 0;
+#endif
+}
+#if !defined(SQE_CYD32)
+static uint8_t g_meshNick = 0;   // headless boards hold the nick here
+#endif
+static uint8_t meshNickValue() {
+#if defined(SQE_CYD32)
+  return cyd32UiMeshNick();
+#else
+  return g_meshNick;
+#endif
+}
+
+class MeshScanCallbacks : public NimBLEScanCallbacks {
+  void onResult(const NimBLEAdvertisedDevice* adv) override {
+    if (!adv || !adv->haveManufacturerData()) return;
+    const std::string md = adv->getManufacturerData();  // includes company ID
+    if (md.size() < 2) return;
+    const uint16_t cid = (uint16_t)((uint8_t)md[0] | ((uint8_t)md[1] << 8));
+    if (cid != SquachMesh::COMPANY_ID) return;
+    SquachMesh::Peer p;
+    if (!SquachMesh::decode((const uint8_t*)md.data() + 2, md.size() - 2, p)) return; // rejects SQT1
+    const uint8_t* mac = adv->getAddress().getBase()->val;
+    g_meshPeers.upsert(mac, p, (int8_t)adv->getRSSI(), millis());
+  }
+};
+static MeshScanCallbacks g_meshScanCb;
+
+// Build this device's current presence body (appearance from the live
+// outfit/background + chosen nick). Returns the encoded length.
+static size_t meshBuildBody(uint8_t* body) {
+  SquachMesh::Peer me = SqeMesh::appearanceFromLook(meshOutfit(), meshBackground());
+  me.nick = meshNickValue();
+  return SquachMesh::encode(me, body);
+}
+
+static void meshBroadcast() {
+  if (!beginBle()) return;
+  uint8_t body[SquachMesh::LEN_MAX];
+  const size_t n = meshBuildBody(body);
+  uint8_t mfg[2 + SquachMesh::LEN_MAX];
+  mfg[0] = (uint8_t)(SquachMesh::COMPANY_ID & 0xFF);
+  mfg[1] = (uint8_t)(SquachMesh::COMPANY_ID >> 8);
+  memcpy(mfg + 2, body, n);
+  NimBLEAdvertisementData data;
+  data.setFlags(0x06);
+  data.setManufacturerData(mfg, 2 + n);
+  g_adv->stop();
+  g_adv->setAdvertisementData(data);
+  g_adv->start();
+  memcpy(g_meshBody, body, n);  // remember what's on air so we can detect changes
+  g_meshBodyLen = n;
+  g_meshAdvUp = true;
+}
+
+static void meshStop() {
+  if (!g_meshAdvUp) return;
+  NimBLEScan* scan = NimBLEDevice::getScan();
+  if (scan) scan->stop();
+  g_adv->stop();
+  g_meshAdvUp = false;
+}
+
+static void meshPushPeers() {
+#if defined(SQE_CYD32)
+  Cyd32MeshPeer out[8];
+  uint8_t k = 0;
+  for (size_t i = 0; i < 8 && k < 8; ++i)
+    if (g_meshPeers.e[i].used) {
+      out[k].outfit = g_meshPeers.e[i].peer.outfit;
+      out[k].shade  = g_meshPeers.e[i].peer.shade;
+      out[k].nick   = g_meshPeers.e[i].peer.nick;
+      out[k].rssi   = g_meshPeers.e[i].rssi;
+      ++k;
+    }
+  cyd32UiSetMeshPeers(out, k);
+#endif
+}
+
+// Called every loop. Presence + scanning run ONLY when fully idle, so the
+// mesh never contends with a test emission, an STX session, or a Wi-Fi link.
+static void meshTick() {
+  const bool idle = !g_active && !g_suite && !g_wifiSta;
+  if (!meshEnabled() || !idle) { meshStop(); return; }
+  const uint32_t now = millis();
+  if (!g_meshAdvUp) {
+    meshBroadcast(); g_meshNextScan = now;
+  } else {
+    // Appearance can change (outfit/nick) while presence stays on; re-broadcast
+    // so the watch always sees the look shown on screen, not a stale one.
+    uint8_t body[SquachMesh::LEN_MAX];
+    const size_t n = meshBuildBody(body);
+    if (n != g_meshBodyLen || memcmp(body, g_meshBody, n) != 0) meshBroadcast();
+  }
+  if ((int32_t)(now - g_meshNextScan) >= 0) {
+    NimBLEScan* scan = NimBLEDevice::getScan();
+    if (scan) {
+      scan->setScanCallbacks(&g_meshScanCb, false);
+      scan->setActiveScan(false);
+      scan->start(kMeshScanMs, false);
+    }
+    g_meshNextScan = now + kMeshScanEvery;
+  }
+  g_meshPeers.expire(now, kMeshTtlMs);
+  if ((int32_t)(now - g_meshNextPush) >= 0) { meshPushPeers(); g_meshNextPush = now + 1000; }
+}
+
+// A test case is about to seize the radio: stand the mesh down until idle.
+static void meshPauseForTest() { meshStop(); }
+
+static void meshSerial(const String& cmd) {
+  if (cmd.equalsIgnoreCase("MESH ON") || cmd.equalsIgnoreCase("MESH OFF")) {
+    const bool on = cmd.endsWith("ON");
+#if defined(SQE_CYD32)
+    cyd32UiSetMeshEnabled(on);
+#else
+    g_meshOn = on;
+    Preferences nvs; if (nvs.begin(kMeshNs, false)) { nvs.putBool("on", on); nvs.end(); }
+#endif
+    if (!on) meshStop();
+    Serial.printf("MESH,PRESENCE,%s\n", on ? "ON" : "OFF");
+  } else if (cmd.startsWith("MESH NICK ") || cmd.startsWith("mesh nick ")) {
+    int n = cmd.substring(10).toInt();
+    if (n < 0) n = 0;
+#if defined(SQE_CYD32)
+    cyd32UiSetMeshNick((uint8_t)n);
+#else
+    g_meshNick = (uint8_t)(n % 10);
+    Preferences nvs; if (nvs.begin(kMeshNs, false)) { nvs.putUChar("nick", g_meshNick); nvs.end(); }
+#endif
+    Serial.printf("MESH,NICK,%u\n", meshNickValue());
+  } else if (cmd.equalsIgnoreCase("MESH STATUS")) {
+    Serial.printf("MESH,STATUS,%s,NICK,%u,PEERS,%u\n", meshEnabled() ? "ON" : "OFF",
+                  meshNickValue(), (unsigned)g_meshPeers.count());
+  } else if (cmd.equalsIgnoreCase("MESH PEERS")) {
+    for (size_t i = 0; i < 8; ++i) if (g_meshPeers.e[i].used) {
+      const uint8_t* a = g_meshPeers.e[i].addr;
+      Serial.printf("MESH,PEER,%02X%02X%02X%02X%02X%02X,outfit=%u,shade=%u,%s,%ddBm\n",
+                    a[0],a[1],a[2],a[3],a[4],a[5], g_meshPeers.e[i].peer.outfit,
+                    g_meshPeers.e[i].peer.shade,
+                    g_meshPeers.e[i].peer.custom ? g_meshPeers.e[i].peer.name : "indexed",
+                    (int)g_meshPeers.e[i].rssi);
+    }
+    Serial.printf("MESH,PEERS,%u\n", (unsigned)g_meshPeers.count());
+  }
+}
+static void meshLoadPref() {
+#if !defined(SQE_CYD32)
+  Preferences nvs; if (nvs.begin(kMeshNs, true)) {
+    g_meshOn = nvs.getBool("on", false);
+    g_meshNick = nvs.getUChar("nick", 0);
+    nvs.end();
+  }
+#endif
+}
+#else  // !SQE_MESH
+static void meshTick() {}
+static void meshPauseForTest() {}
+static void meshLoadPref() {}
+static void meshSerial(const String&) {}
+#endif // SQE_MESH
+
+// ---- Wi-Fi manager runtime ----
+static void wifiLoad() {
+  Preferences nvs;
+  if (nvs.begin(kWifiNs, true)) {
+    if (nvs.getBytesLength("store") == sizeof(g_wifi))
+      nvs.getBytes("store", &g_wifi, sizeof(g_wifi));
+    nvs.end();
+  }
+  if (g_wifi.count > SqeWifiStore::kMaxNetworks) g_wifi.count = 0; // corrupt blob
+  wifiPushUi();
+}
+static void wifiSave() {
+  Preferences nvs;
+  if (nvs.begin(kWifiNs, false)) { nvs.putBytes("store", &g_wifi, sizeof(g_wifi)); nvs.end(); }
+  else Serial.println("WARN,WIFI_SAVE_UNAVAILABLE");
+}
+static void wifiList() {
+  Serial.printf("WIFI,COUNT,%u\n", (unsigned)g_wifi.count);
+  for (uint8_t i = 0; i < g_wifi.count; ++i)
+    Serial.printf("WIFI,NET,%u,%s,%s\n", i, g_wifi.nets[i].ssid,
+                  g_wifi.nets[i].pass[0] ? "SECURED" : "OPEN");
+}
+static void wifiStatus() {
+  if (g_wifiSta && WiFi.status() == WL_CONNECTED)
+    Serial.printf("WIFI,STATUS,CONNECTED,%s,%s,%d\n",
+                  WiFi.SSID().c_str(), WiFi.localIP().toString().c_str(),
+                  (int)WiFi.RSSI());
+  else
+    Serial.println("WIFI,STATUS,DISCONNECTED");
+}
+static void wifiDisconnect() {
+  WiFi.disconnect(true);
+  WiFi.mode(WIFI_OFF);
+  g_wifiSta = false;
+  Serial.println("WIFI,DISCONNECTED");
+  wifiPushUi();
+}
+// Associate to saved network `index`. Idle only — never clobber a live test
+// radio. Bounded blocking wait (the operator issued this by hand at idle).
+static bool wifiJoin(int index) {
+  if (g_active || g_suite) { Serial.println("ERROR,WIFI_REQUIRES_IDLE"); return false; }
+  if (index < 0 || index >= (int)g_wifi.count) { Serial.println("ERROR,WIFI_NO_SUCH_NET"); return false; }
+  const SqeWifiStore::Net& n = g_wifi.nets[index];
+  Serial.printf("WIFI,JOINING,%s\n", n.ssid);
+  WiFi.mode(WIFI_STA);
+  WiFi.begin(n.ssid, n.pass[0] ? n.pass : nullptr);
+  const uint32_t start = millis();
+  while (WiFi.status() != WL_CONNECTED && millis() - start < 8000) delay(100);
+  if (WiFi.status() == WL_CONNECTED) {
+    g_wifiSta = true;
+    Serial.printf("WIFI,CONNECTED,%s,%s\n", n.ssid, WiFi.localIP().toString().c_str());
+    wifiPushUi();
+    return true;
+  }
+  WiFi.disconnect(true);
+  WiFi.mode(WIFI_OFF);
+  g_wifiSta = false;
+  Serial.printf("WIFI,JOIN_FAILED,%s\n", n.ssid);
+  wifiPushUi();
+  return false;
+}
+#if defined(SQE_CYD32)
+// Push the saved list + connection status to the CYD Wi-Fi manager screen.
+static void wifiPushUi() {
+  const char* ssids[SqeWifiStore::kMaxNetworks];
+  for (uint8_t i = 0; i < g_wifi.count; ++i) ssids[i] = g_wifi.nets[i].ssid;
+  int connected = -1;
+  if (g_wifiSta && WiFi.status() == WL_CONNECTED) {
+    const String s = WiFi.SSID();
+    connected = g_wifi.find(s.c_str());
+  }
+  cyd32UiSetWifiNets(ssids, g_wifi.count, connected);
+  char st[48];
+  if (connected >= 0 || (g_wifiSta && WiFi.status() == WL_CONNECTED))
+    snprintf(st, sizeof(st), "CONNECTED %s", WiFi.localIP().toString().c_str());
+  else
+    snprintf(st, sizeof(st), "NOT CONNECTED");
+  cyd32UiSetWifiStatus(st);
+}
+#else
+static void wifiPushUi() {}
+#endif
+
+// A test case is about to seize the radio: the station link (if any) is lost.
+static void wifiDropForTest() {
+  if (!g_wifiSta) return;
+  g_wifiSta = false;
+  Serial.println("WIFI,DROPPED_FOR_TEST");
+}
+// Resolve a serial argument that is either a list index or an SSID.
+static int wifiIndexFromArg(const String& arg) {
+  String a = arg; a.trim();
+  if (!a.length()) return -1;
+  bool numeric = true;
+  for (size_t i = 0; i < a.length(); ++i) if (!isdigit((unsigned char)a[i])) { numeric = false; break; }
+  if (numeric) return a.toInt();
+  return g_wifi.find(a.c_str());
 }
 
 // One entry point for serial SUITE, the CYD confirm screen and the C5 button.
-static void startSuite(int category) {
+// scope is a SqeSweepScope value limiting which cases run (ALL by default).
+static void startSuite(int category, uint8_t scope) {
   cancelAll();
+  dropResumeOffer();
+  clearResume();
   if (category >= (int)kDeviceCategoryCount) category = -1;
   g_suiteCategory = category;
+  g_suiteScope = scope;
   g_suiteTotal = 0;
   for (size_t i = 0; i < kScenarioCount; ++i) if (suiteIncludes(i)) ++g_suiteTotal;
+  if (g_suiteTotal == 0) { // nothing matches this category+scope: do not start
+    Serial.printf("SUITE,EMPTY,%s\n", category < 0 ? "ALL" :
+                  deviceCategoryName(static_cast<DeviceCategory>(category)));
+    return;
+  }
   g_suite = true;
   g_suiteNext = 0;
   g_suiteDone = 0;
@@ -477,6 +1168,62 @@ static void startSuite(int category) {
   Serial.println("STATE,SUITE_START");
   Serial.printf("SUITE,%s,%u\n", category < 0 ? "ALL" :
                 deviceCategoryName(static_cast<DeviceCategory>(category)), g_suiteTotal);
+  stxSessionBegin();  // no-op unless verdict reporting is on
+}
+
+static unsigned suiteSize(int category, uint8_t scope) {
+  unsigned n = 0;
+  for (size_t i = 0; i < kScenarioCount; ++i) {
+    if (!(category < 0 || static_cast<int>(deviceCategory(kScenarios[i])) == category)) continue;
+    if (!SqeSweepScope::includesScenario(kScenarios[i], scope)) continue;
+    if (scope == SqeSweepScope::Favorites && !scopeFavorite(i)) continue;
+    ++n;
+  }
+  return n;
+}
+static const char* suiteName(int category) {
+  return category < 0 ? "ALL" : deviceCategoryName(static_cast<DeviceCategory>(category));
+}
+// Boot: report (never run) a suite the last power-up did not finish.
+static void loadResumeOffer() {
+  Preferences nvs;
+  SqeResume::Record r{};
+  bool found = false;
+  if (nvs.begin(kResumeNs, true)) {
+    found = nvs.getBytesLength("rec") == sizeof(r) && nvs.getBytes("rec", &r, sizeof(r)) == sizeof(r);
+    nvs.end();
+  }
+  if (!found) return;
+  g_resumeSaved = true;  // present in NVS; DISCARD or a new suite erases it
+  if (!SqeResume::usable(r, kScenarioCount, sqeCatalogHash(), kDeviceCategoryCount,
+                         suiteSize(r.category, r.reserved))) {
+    Serial.println("SUITE,RESUME_RECORD_STALE,DISCARDED");
+    clearResume();
+    return;
+  }
+  g_resumeOffer = r;
+  g_resumeOffered = true;
+  Serial.printf("SUITE,RESUMABLE,%s,%u,%u\n", suiteName(r.category),
+                (unsigned)r.done, (unsigned)r.total);
+  Serial.println("SUITE,RESUMABLE_HINT,RESUME continues; RESUME DISCARD forgets it; nothing transmits until then");
+#if defined(SQE_CYD32)
+  cyd32UiOfferResume(r.category, r.done, r.total);
+#endif
+}
+static void resumeSuite() {
+  if (!g_resumeOffered) { Serial.println("ERROR,no_suite_to_resume"); return; }
+  if (g_active || g_suite) { Serial.println("ERROR,RESUME_REQUIRES_IDLE"); return; }
+  const SqeResume::Record r = g_resumeOffer;
+  startSuite(r.category, r.reserved);  // also clears the old record and the offer
+  g_suiteNext = r.next;
+  g_suiteDone = r.done;
+  Serial.printf("STATE,SUITE_RESUMED,%u,%u\n", (unsigned)r.done, (unsigned)r.total);
+}
+static void discardResume() {
+  if (!g_resumeOffered) { Serial.println("ERROR,no_suite_to_resume"); return; }
+  dropResumeOffer();
+  clearResume();
+  Serial.println("STATE,RESUME_DISCARDED");
 }
 
 // "AXON", "drones", "cameras" ... -> category index by name prefix, or -2.
@@ -496,7 +1243,10 @@ static bool isOuiOnly(const Scenario* s) {
                SquachUavVendorLab::find(s->id)!=nullptr ||
                SquachV150OuiLab::find(s->id)!=nullptr ||
                SquachForkOuiLab::find(s->id)!=nullptr ||
-               SquachV150OuiExtended::find(s->id)!=nullptr);
+               SquachV150OuiExtended::find(s->id)!=nullptr ||
+               SquachExtOuiLab::find(s->id)!=nullptr ||
+               SquachV152OuiLab::find(s->id)!=nullptr ||
+               SquachV154OuiLab::find(s->id)!=nullptr);
 }
 // CYD 3.2 time selection controls touchscreen RUN and every SUITE case.
 // Other boards keep their existing 12-second default.
@@ -512,6 +1262,8 @@ static bool startScenario(const Scenario* s, uint32_t duration = kDefaultMs) {
   if (!s) return false;
   if (g_active) finish("interrupted");
   stopTx();
+  wifiDropForTest();  // a test case seizes the radio; station link (if any) ends
+  meshPauseForTest(); // and stand down SquachMesh presence/scan until idle
   ++g_caseNumber;
   g_address[0] = '\0';
   bool ok = false;
@@ -553,6 +1305,8 @@ static bool startScenario(const Scenario* s, uint32_t duration = kDefaultMs) {
         delay(120);
       }
     }
+  } else if (s->kind == Kind::WifiRaw) {
+    ok = startWifiRaw(s);
   } else {
     ok = advertiseBle(s);
   }
@@ -580,6 +1334,8 @@ static bool startScenario(const Scenario* s, uint32_t duration = kDefaultMs) {
   Serial.printf("IDENTITY,%s,%s\n", s->id, g_address);
   if (s->kind == Kind::WifiAp || s->kind == Kind::WifiRemoteId)
     Serial.printf("RADIO,CHANNEL,%u\n", s->code ? (unsigned)s->code : 1u);
+  if (s->kind == Kind::WifiRaw)
+    Serial.printf("RADIO,CHANNEL,%u\n", s->code ? (unsigned)s->code : 6u);
   return true;
 }
 
@@ -646,6 +1402,8 @@ static void help() {
   Serial.println("BUILD / CATALOG       build commit / case count + ID fingerprint (Workbench)");
   Serial.println("SUITE                 run each case with 2.4s off-air gaps");
   Serial.println("SUITE <category>      same, one device family only (e.g. SUITE AXON)");
+  Serial.println("RESUME                continue a suite the board did not finish (power loss/reset)");
+  Serial.println("RESUME DISCARD        forget that unfinished suite");
   Serial.println("STOP                  stop current case/suite immediately");
   Serial.println("STATUS                show current case and time remaining");
   Serial.println("HEALTH                show real heap, largest allocation, uptime, radio and serial status");
@@ -750,6 +1508,35 @@ static void command(String cmd) {
   }
   if (cmd.equalsIgnoreCase("STOP")) { cancelAll(); return; }
 #if defined(SQE_CYD32)
+  if (cmd.equalsIgnoreCase("STX ON"))  { sqeSetStxReport(true);  return; }
+  if (cmd.equalsIgnoreCase("STX OFF")) { sqeSetStxReport(false); return; }
+  if (cmd.equalsIgnoreCase("STX STATUS")) {
+    Serial.printf("VERDICT,REPORT,%s\n", sqeStxReportEnabled() ? "ON" : "OFF");
+    return;
+  }
+  if (cmd.equalsIgnoreCase("WIFI LIST"))       { wifiList(); return; }
+  if (cmd.equalsIgnoreCase("WIFI STATUS"))     { wifiStatus(); return; }
+  if (cmd.equalsIgnoreCase("WIFI DISCONNECT")) { wifiDisconnect(); return; }
+  if (cmd.startsWith("WIFI ADD ") || cmd.startsWith("wifi add ")) {
+    String rest = cmd.substring(9); rest.trim();
+    const int sp = rest.indexOf(' ');
+    const String ssid = (sp < 0 ? rest : rest.substring(0, sp));
+    const String pass = (sp < 0 ? String("") : rest.substring(sp + 1));
+    if (g_wifi.add(ssid.c_str(), pass.c_str())) { wifiSave(); wifiPushUi(); Serial.printf("WIFI,ADDED,%s\n", ssid.c_str()); }
+    else Serial.println("ERROR,WIFI_ADD (empty/too-long SSID, pass>63, or list full)");
+    return;
+  }
+  if (cmd.startsWith("WIFI REMOVE ") || cmd.startsWith("wifi remove ")) {
+    const int idx = wifiIndexFromArg(cmd.substring(12));
+    if (idx >= 0 && idx < (int)g_wifi.count) { g_wifi.removeAt(idx); wifiSave(); wifiPushUi(); Serial.println("WIFI,REMOVED"); }
+    else Serial.println("ERROR,WIFI_NO_SUCH_NET");
+    return;
+  }
+  if (cmd.startsWith("WIFI JOIN ") || cmd.startsWith("wifi join ")) {
+    wifiJoin(wifiIndexFromArg(cmd.substring(10)));
+    return;
+  }
+  if (cmd.startsWith("MESH ") || cmd.startsWith("mesh ")) { meshSerial(cmd); return; }
   if (cmd.equalsIgnoreCase("PUSH ON")) { cyd32UiSetFramePush(true); return; }
   if (cmd.equalsIgnoreCase("PUSH OFF")) { cyd32UiSetFramePush(false); return; }
   if (cmd.equalsIgnoreCase("PUSH STATUS")) { cyd32UiPrintFramePushStatus(); return; }
@@ -792,12 +1579,14 @@ static void command(String cmd) {
                   (unsigned long)left, g_suite ? "SUITE" : "MANUAL");
     return;
   }
-  if (cmd.equalsIgnoreCase("SUITE")) { startSuite(-1); return; }
+  if (cmd.equalsIgnoreCase("SUITE")) { startSuite(-1, currentSweepScope()); return; }
+  if (cmd.equalsIgnoreCase("RESUME")) { resumeSuite(); return; }
+  if (cmd.equalsIgnoreCase("RESUME DISCARD")) { discardResume(); return; }
   if (cmd.startsWith("SUITE ") || cmd.startsWith("suite ")) {
     String which = cmd.substring(6); which.trim();
     const int category = suiteCategoryFromText(which);
     if (category < 0) { Serial.println("ERROR,unknown_category (e.g. SUITE AXON)"); return; }
-    startSuite(category);
+    startSuite(category, currentSweepScope());
     return;
   }
   if (cmd.startsWith("RUN ") || cmd.startsWith("run ")) {
@@ -828,7 +1617,7 @@ static void command(String cmd) {
       }
       duration = (uint32_t)sec * 1000UL;
     }
-    g_suite = false;
+    dropSuite();
 #if defined(SQE_CYD32)
     g_playlist=false;g_playlistPaused=false;g_playlistPauseRequested=false;
 #endif
@@ -843,12 +1632,16 @@ void setup() {
   const uint32_t t0 = millis();
   while (!Serial && millis() - t0 < 1800) delay(10);
   WiFi.mode(WIFI_OFF);
+  stxLoadPref();  // restore the "Report verdicts (SquashMesh)" toggle
+  wifiLoad();     // restore saved station-mode networks
+  meshLoadPref(); // restore the SquashMesh presence toggle (headless boards)
   #if defined(SQE_WAVESHARE_C5)
   Serial.printf("BOOT,SquachEmit," SQE_FIRMWARE_VERSION ",ESP32-C5-Waveshare-2.8,%u-CASES\n", (unsigned)kScenarioCount);
   printVersion();
   printBuild();
   printCatalog();
   c5UiBegin();
+  loadResumeOffer();
 #elif defined(SQE_CYD32)
   Serial.printf("BOOT,SquachEmit," SQE_FIRMWARE_VERSION ",ESP32-2432S032R-ST7798,%u-CASES-TXTIME\n", (unsigned)kScenarioCount);
   printVersion();
@@ -856,16 +1649,19 @@ void setup() {
   printCatalog();
   cyd32UiBegin();
   cyd32UiSetResetReason((unsigned)esp_reset_reason());
+  loadResumeOffer();
 #else
   Serial.printf("BOOT,SquachEmit," SQE_FIRMWARE_VERSION ",ESP32-S3,%u-CASES\n", (unsigned)kScenarioCount);
   printVersion();
   printBuild();
   printCatalog();
+  loadResumeOffer();
 #endif
   help();
 }
 
 void loop() {
+  meshTick();  // SquachMesh presence + peer discovery, self-gated to idle
   while (Serial.available() > 0) {
     const int ch = Serial.read();
     if (ch == '\n' || ch == '\r') {
@@ -880,6 +1676,7 @@ void loop() {
     }
   }
   const uint32_t now = millis();
+  if (g_active && g_active->kind == Kind::WifiRaw) serviceRawWifi(g_active);
   if (g_active && g_active->kind == Kind::BleRemoteId && now - g_lastRotation >= kRemoteRotationMs) {
     const uint8_t parts = scenarioIs(g_active, "BLE-DRONE") ? 3 :
                           scenarioIs(g_active, "RID-NO-OPERATOR") ? 2 : 4;
@@ -887,25 +1684,34 @@ void loop() {
     g_lastRotation = now;
     if (!advertiseRemote(g_remotePart, g_active)) {
       finish("remote_rotation_failed");
-      g_suite = false;
+      dropSuite();
     }
   }
   if (g_active && now - g_started >= g_duration) {
     finish();
     g_suiteAt = millis() + kSuiteGapMs;
+    if (g_suite) stxBeginGapScan();  // listen for this case's verdict in the gap
 #if defined(SQE_CYD32)
     g_playlistAt = millis() + 3000UL;
 #endif
   }
   if (g_suite && !g_active && (int32_t)(millis() - g_suiteAt) >= 0) {
+    stxFinalizeCase();  // score the case whose gap just elapsed (if any)
     while (g_suiteNext < kScenarioCount && !suiteIncludes(g_suiteNext)) ++g_suiteNext;
     if (g_suiteNext >= kScenarioCount) {
       Serial.println("STATE,SUITE_DONE");
-      g_suite = false;
+      dropSuite();
     } else {
+      // Saved before the radio starts: if power drops during this case,
+      // RESUME re-sends it rather than skipping it.
+      saveResume(g_suiteNext, g_suiteDone);
       ++g_suiteDone;
+      // Announce the case before its radio starts so the watch can score it.
+      g_stxCaseIdx = (uint16_t)g_suiteNext;
+      g_stxExpected = SqeStx::labelCode(kScenarios[g_suiteNext].expected);
+      stxAnnounce(SqeStx::PHASE_CASE, (uint16_t)g_suiteNext, g_stxExpected);
       if (!startScenario(&kScenarios[g_suiteNext++],selectedDurationMs())) {
-        g_suite = false;
+        dropSuite();
         Serial.println("STATE,SUITE_ABORTED");
       }
     }
@@ -954,7 +1760,7 @@ void loop() {
         const bool ouiCase=isOuiOnly(chosen);
         Serial.printf("UI,RUN_TAP,%s,%s\n",chosen->id,
               ouiCase?"WIFI_OUI":chosen->kind==Kind::WifiRemoteId?"WIFI_RID":"OTHER");
-        g_suite=false;g_playlist=false;g_playlistPaused=false;g_playlistPauseRequested=false;
+        dropSuite();g_playlist=false;g_playlistPaused=false;g_playlistPauseRequested=false;
         if(chosen->kind==Kind::WifiRemoteId || ouiCase) {
           cyd32UiSetRadioStarting(chosen->id);
           // Render the accepted touch before the potentially blocking Wi-Fi
@@ -997,7 +1803,26 @@ void loop() {
         Serial.println("UI,SUITE_IGNORED_WHILE_BUSY");
         break;
       }
-      startSuite(cyd32UiSuiteCategory());
+      startSuite(cyd32UiSuiteCategory(), cyd32UiSweepScope());
+      break;
+    case Cyd32UiAction::Resume:
+      if(g_active||g_suite||g_playlist){Serial.println("UI,RESUME_IGNORED_WHILE_BUSY");break;}
+      resumeSuite();
+      break;
+    case Cyd32UiAction::ResumeDiscard:
+      discardResume();
+      break;
+    case Cyd32UiAction::WifiJoin:
+      wifiJoin(cyd32UiWifiSelection());
+      break;
+    case Cyd32UiAction::WifiForget: {
+      const int i = cyd32UiWifiSelection();
+      if (i >= 0 && i < (int)g_wifi.count) { g_wifi.removeAt(i); wifiSave(); wifiPushUi(); }
+      break;
+    }
+    case Cyd32UiAction::WifiAdd:
+      if (g_wifi.add(cyd32UiPendingSsid(), cyd32UiPendingPass())) { wifiSave(); wifiPushUi(); }
+      else Serial.println("ERROR,WIFI_ADD");
       break;
     default: break;
   }
@@ -1005,13 +1830,13 @@ void loop() {
   switch(c5UiTick(g_active ? g_active->id : nullptr,remaining,g_suite)){
     case C5UiAction::Run: {
       const Scenario* selected=c5UiSelection();
-      if(selected){g_suite=false;startScenario(selected);}
+      if(selected){dropSuite();startScenario(selected);}
       break;
     }
     case C5UiAction::Stop: cancelAll(); break;
     case C5UiAction::Suite:
       if(g_active||g_suite){Serial.println("UI,SUITE_IGNORED_WHILE_BUSY");break;}
-      startSuite(-1);
+      startSuite(-1, SqeSweepScope::All);
       break;
     default: break;
   }

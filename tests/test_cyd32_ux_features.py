@@ -52,7 +52,7 @@ int main(){
   assert(screen==Screen::SuiteConfirm);
   show(Screen::SuiteConfirm);
   { std::string t=drawn();char want[40];snprintf(want,sizeof want,"RUN ALL %u CASES?",(unsigned)kScenarioCount);
-    assert(has(t,want));assert(has(t,"ABOUT 89 MIN"));assert(has(t,"CANCEL"));assert(has(t,"START")); }
+    assert(has(t,want));assert(has(t,"ABOUT 111 MIN"));assert(has(t,"CANCEL"));assert(has(t,"START")); }
   assert(tap(50,225)==Cyd32UiAction::None);assert(screen==Screen::Home);
   assert(tap(265,225)==Cyd32UiAction::None);
   assert(tap(265,225)==Cyd32UiAction::Suite);
@@ -90,7 +90,7 @@ int main(){
     assert(!strcmp(n,"Wyze camera D03F27")); }
   // ---- 8. version on the Firmware screen ----
   show(Screen::OtaInfo);
-  { std::string t=drawn();assert(has(t,"v1.2.0  BUILD local")); }
+  { std::string t=drawn();assert(has(t,"v1.3.0  BUILD local")); }
   printf("DETAILS_OK\n");
 
   // ---- 6. RETRY re-runs the failed case even after the selection moved ----
@@ -125,19 +125,21 @@ int main(){
   screen=Screen::Home;redraw=true;
   assert(tap(200,300)==Cyd32UiAction::None);assert(screen==Screen::SuiteConfirm);
   assert(tap(200,300)==Cyd32UiAction::Suite);assert(cyd32UiSuiteCategory()==-1);
-  category=DeviceCategory::Cameras;page=0;show(Screen::Library);
+  // Short family (<=8 cases): the full label (long ones, like ALPR after the
+  // v1.54.1 additions, share the line with JUMP A-Z).
+  category=DeviceCategory::Raven;page=0;show(Screen::Library);
   { std::string t=drawn();assert(has(t,"RUN ALL IN THIS CATEGORY >")); }
   assert(tap(100,272)==Cyd32UiAction::None);assert(screen==Screen::SuiteConfirm);
   assert(tap(40,300)==Cyd32UiAction::None);assert(screen==Screen::Library);
   assert(tap(100,272)==Cyd32UiAction::None);
   assert(tap(200,300)==Cyd32UiAction::Suite);
-  assert(cyd32UiSuiteCategory()==(int)DeviceCategory::Cameras);
+  assert(cyd32UiSuiteCategory()==(int)DeviceCategory::Raven);
   cyd32UiSetRadioStarting("WIFI-AXON");cyd32UiSetRadioError("SOFTAP_START");
   selected=idx("BLE-DRONE");screen=Screen::Home;redraw=true;
   assert(tap(100,275)==Cyd32UiAction::Run);assert(selected==idx("WIFI-AXON"));
   cyd32UiSetRadioError(nullptr);
   show(Screen::OtaInfo);
-  { std::string t=drawn();assert(has(t,"v1.2.0  local")); }
+  { std::string t=drawn();assert(has(t,"v1.3.0  local")); }
   printf("PORTRAIT_OK\n");
   return 0;
 }
@@ -176,7 +178,7 @@ class CydUxFeatureTests(unittest.TestCase):
 
     def test_main_suite_category_and_progress(self):
         main = (ROOT / "src/main.cpp").read_text(encoding="utf-8")
-        self.assertIn("startSuite(cyd32UiSuiteCategory());", main)
+        self.assertIn("startSuite(cyd32UiSuiteCategory(), cyd32UiSweepScope());", main)
         self.assertIn("cyd32UiSetSuiteProgress(g_suiteDone, g_suiteTotal, left / 1000u);", main)
         self.assertIn("while (g_suiteNext < kScenarioCount && !suiteIncludes(g_suiteNext)) ++g_suiteNext;", main)
         self.assertIn('Serial.println("STATE,SUITE_START");', main)  # unchanged for parsers
@@ -201,7 +203,7 @@ int main(){for(size_t i=0;i<kScenarioCount;++i){const char* id=kScenarios[i].id;
                            check=True, capture_output=True, text=True)
             rows = [l.split("\t") for l in subprocess.run(
                 [str(folder / "n")], check=True, capture_output=True, text=True).stdout.splitlines()]
-        self.assertEqual(len(rows), 143)
+        self.assertEqual(len(rows), 179)
         names = [n for _, n in rows]
         self.assertEqual(len(set(names)), len(names))
         for cid, name in rows:

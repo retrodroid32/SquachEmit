@@ -21,10 +21,11 @@
   // (tests/test_desktop_category_parity.py checks every catalog case).
   const CATEGORIES=['ALPR','AXON','CAMERAS / DASHCAMS','DRONES / REMOTE ID',
     'FLOCK','GENERAL / CONTROLS','HACKER DEVICES','IBEACON',
-    'LISTENERS','RAVEN','RING','SERIAL MODULES','SMART GLASSES','TRACKERS'];
+    'LISTENERS','RAVEN','RING','SERIAL MODULES','SMART GLASSES','TRACKERS',
+    'VOICE RECORDERS'];
   const CAT=Object.fromEntries(['ALPR','AXON','CAMERAS','DRONES','FLOCK',
     'GENERAL','HACKER','IBEACON','LISTENERS','RAVEN','RING','SERIAL',
-    'GLASSES','TRACKERS'].map((k,i)=>[k,i]));
+    'GLASSES','TRACKERS','RECORDER'].map((k,i)=>[k,i]));
   function hex565(w){
     w=Number(w)&65535;
     const r=(w>>11)&31,g=(w>>5)&63,b=w&31;
@@ -35,7 +36,7 @@
     const a=String(line||'').trim().split(/ +/);
     if(a.length!==17||a[0]!=='UI'||a[1]!=='STATE'||a[2]!=='1')
       return null;
-    const screens=['HOME','CATEGORIES','LIBRARY','DURATION','DETAILS','DIAGNOSTICS','FAVORITES','HISTORY','SETTINGS','HELP','IDENTITY','RECOVERY','ACTIVITY','EVIDENCE','QUICKFILTER','PORTRAIT','CALIBRATION','COLORS','MENU','OUTFITS','OTA','BACKGROUNDS'];
+    const screens=['HOME','CATEGORIES','LIBRARY','DURATION','DETAILS','DIAGNOSTICS','FAVORITES','HISTORY','SETTINGS','HELP','IDENTITY','RECOVERY','ACTIVITY','EVIDENCE','QUICKFILTER','PORTRAIT','CALIBRATION','COLORS','MENU','LIBMENU','OUTFITS','OTA','BACKGROUNDS','RESUME','LETTERS','TOUCHSETUP','TOUCHTEST','TOUR'];
     if(!screens.includes(a[3]))return null;
     const num=(i,max)=>/^\d+$/.test(a[i])&&Number.isSafeInteger(Number(a[i]))
       &&Number(a[i])<=max?Number(a[i]):null;
@@ -53,6 +54,7 @@
   // Exact port of firmware deviceCategory() (include/scenario_library.h).
   function categoryFor(s){
     const id=s.id||'',exp=s.expected||'';
+    if(/RECORDER|PLAUD/.test(id))return CAT.RECORDER;
     if(/^V150-|^FORK-OUI-/.test(id)){
       const byLabel={ALPR:CAT.ALPR,CAMERA:CAT.CAMERAS,LISTENER:CAT.LISTENERS,
         RING:CAT.RING,AXON:CAT.AXON,FLOCK:CAT.FLOCK,DRONE:CAT.DRONES,
@@ -63,6 +65,7 @@
       if(id.includes('CAM-'))return CAT.CAMERAS;
       return CAT.GENERAL;
     }
+    if(/^BLE-CAMERA/.test(id))return CAT.CAMERAS;
     if(/^RID-|^OUI-|^BLE-DRONE$|^BLE-NEG-DRONE-UUID$/.test(id))return CAT.DRONES;
     if(/^BLE-AXON|^WIFI-AXON|^WIFI-NEG-AXON-NOHYPHEN$/.test(id))return CAT.AXON;
     if(/^BLE-FLOCK|^WIFI-FLOCK|^BLE-NEG-PENGUIN-9$|^BLE-NEG-BARE9$|^WIFI-NEG-FLOCKHART$/.test(id))return CAT.FLOCK;
@@ -71,7 +74,7 @@
     if(/^BLE-SKIM|^FORK-BLE-SKIM-|^BLE-NEG-JDY16-EXTRA$/.test(id))return CAT.SERIAL;
     if(/^BLE-HACKER|^WIFI-HACKER|^BLE-NEG-FLIP-MFG$|^WIFI-NEG-PAGER-/.test(id))return CAT.HACKER;
     if(/^BLE-IBEACON|^BLE-NEG-IBEACON-SHORT$/.test(id))return CAT.IBEACON;
-    if(/^BLE-AIRTAG|^BLE-TILE|^BLE-SAMSUNG|^BLE-GOOGLE|^BLE-NEG-APPLE$/.test(id))return CAT.TRACKERS;
+    if(/^BLE-AIRTAG|^BLE-TILE|^BLE-TRACK|^BLE-SAMSUNG|^BLE-GOOGLE|^BLE-NEG-APPLE$/.test(id))return CAT.TRACKERS;
     return CAT.GENERAL;
   }
   function prepare(cases){
@@ -269,20 +272,35 @@
     if(/^RID-PARROT-|^RID-WIFI-PARROT$/.test(id))
       return id.includes('ANAFIUSA')?'Parrot ANAFI USA':'Parrot ANAFI';
     if(/^RID-|^BLE-DRONE$/.test(id))return 'OpenDroneID';
+    if(id==='BLE-HACKER-BISCUIT')return 'Biscuit wardriver';
+    if(/^BLE-HACKER-(WARDRIVE|IOSESP|WDBRIDGE|WDLINKED)/.test(id))return 'WardriveESP / GhostESP';
     if(/^BLE-HACKER-|^BLE-NEG-FLIP-MFG$/.test(id))return 'Flipper Zero';
     if(/^WIFI-HACKER-PAGER|^WIFI-NEG-PAGER/.test(id))return 'Wi-Fi Pineapple Pager';
     if(id==='WIFI-HACKER-PINE')return 'Wi-Fi Pineapple';
     if(id==='WIFI-HACKER-PWN')return 'ESP Deauther';
+    if(id==='WIFI-HACKER-PWNAGOTCHI')return 'Pwnagotchi';
+    if(id==='WIFI-HACKER-EVILTWIN')return 'Evil Twin AP';
+    if(id==='WIFI-HACKER-DEAUTH')return 'Deauth Burst';
     if(/^BLE-FLOCK-|^WIFI-FLOCK|^BLE-NEG-BARE9$/.test(id))return 'Flock Safety';
     if(id==='BLE-NEG-PENGUIN-9')return 'Flock Penguin';
     if(id==='WIFI-NEG-FLOCKHART')return 'Flock Safety control';
+    if(id==='BLE-RECORDER-PLAUD')return 'PLAUD voice recorder';
+    if(/^BLE-CAMERA-/.test(id))return id.includes('ARLO')?'Arlo camera (BLE ID)':
+      id.includes('HIKVISION')?'Hikvision camera (BLE ID)':id.includes('VERKADA')?'Verkada camera (BLE ID)':
+      id.includes('GOPRO')?'GoPro camera (BLE ID)':id.includes('INSTA360')?'Insta360 camera (BLE ID)':
+      id.includes('AXIS')?'Axis camera (BLE ID)':id.includes('YI')?'Yi camera (BLE ID)':'Camera (BLE ID)';
+    if(id==='BLE-META-HEYCYAN')return 'HeyCyan camera glasses';
     if(/^BLE-META-/.test(id))return id.includes('LUXOTTICA')?'Ray-Ban / Luxottica':
       id.includes('SNAP')?'Snap Spectacles':id.includes('UUID')?'Ray-Ban Meta':'Meta';
     if(/^BLE-RAVEN|^BLE-NEG-RAVEN/.test(id))return 'Raven';
     if(/^BLE-AIRTAG/.test(id))return 'Apple AirTag';
     if(/^BLE-SAMSUNG/.test(id))return 'Samsung SmartTag';
     if(/^BLE-TILE/.test(id))return 'Tile Tracker';
+    if(/^BLE-TRACK/.test(id))return 'Pebblebee Tracker';
+    if(id==='BLE-GOOGLE-SVCDATA')return 'Google Tracker';
     if(/^BLE-IBEACON|^BLE-NEG-IBEACON/.test(id))return 'Apple iBeacon';
+    if(/^BLE-AXON-GAP/.test(id))return 'LE equipment (name guess)';
+    if(id==='BLE-AXON-BODYWORN')return 'Utility BodyWorn';
     if(/^BLE-AXON|^WIFI-AXON|^WIFI-NEG-AXON/.test(id))return 'Axon Body Camera';
     if(/^BLE-SKIM/.test(id))return c.text||'Bluetooth Serial Module';
     if(/^BLE-NEG-DRONE-UUID$/.test(id))return 'OpenDroneID control';
@@ -410,9 +428,15 @@
     }
     if(screen==='LIBRARY'){
       const list=catalog.groups[state.category]||[];
-      p.text(8,23,CATEGORIES[state.category]+'  '+list.length+' CASES',C.vaporPink,2,301);
+      // Prefer the rows the device streamed (its A-Z order); fall back to
+      // the local copy only until the first UI LIBROWS block arrives.
+      const lib=state.library&&state.library.category===state.category&&
+        state.library.page===state.page?state.library:null;
+      p.text(8,23,CATEGORIES[state.category]+'  '+list.length+' CASES',C.vaporPink,2,206);
+      button(p,222,22,90,20,'RUN ALL');
       for(let row=0;row<4;row++){
-        const i=state.page*4+row,item=list[i];
+        const i=state.page*4+row,
+          item=lib?(lib.rows[row]?catalog.byId.get(lib.rows[row]):null):list[i];
         if(!item){menuRow(p,48+row*36,'','');continue;}
         const hint=item.id.startsWith('OUI-')?'NO REMOTE ID | '+item.id:
           item.id+'  |  '+item.expected;
@@ -420,6 +444,7 @@
           hint,item.id===state.selected);
       }
       p.text(12,198,'PAGE '+(state.page+1)+'/'+Math.max(1,Math.ceil(list.length/4)),C.muted);
+      if(list.length>8)button(p,110,194,100,17,'JUMP A-Z');
       if(state.active!=='IDLE')p.text(233,198,'ON AIR',C.pink);
       footer(p,'BACK','< PREV',state.active!=='IDLE'?'STOP':'NEXT >');
       return true;
@@ -498,23 +523,62 @@
       footer(p,'BACK','DETAILS','HOME');return true;
     }
     if(screen==='SETTINGS'){
-      const br=['DIM','NORMAL','BRIGHT'],an=['SLOW','NORMAL','FAST'],tm=['OFF','30 SECONDS','60 SECONDS'];
-      const d=state.device||{brightness:2,animation:1,timeout:0,inverted:false,theme:0,font:1,settingsMore:false};
-      if(d.settingsMore){
-        const themes=['VAPOR','OCEAN','SUNSET'];
-        p.text(10,24,'SETTINGS / DISPLAY',C.vaporPink,2);
+      const br=['20%','40%','60%','80%','100%'],an=['SLOW','NORMAL','FAST'],
+        tm=['OFF','30 SECONDS','1 MINUTE','5 MINUTES'],themes=['VAPOR','OCEAN','SUNSET'],
+        sc=['ALL CASES','RAW FRAMES','WIFI ONLY','BLE ONLY','POSITIVES','FAVORITES'];
+      const d=state.device||{brightness:4,animation:1,timeout:0,inverted:false,theme:0,font:1,
+        settingsGroup:0,rawTxConfirm:true,sweepScope:0};
+      const g=d.settingsGroup||0;
+      if(g===0){ // landing
+        p.text(10,24,'SETTINGS',C.vaporPink,2);
+        menuRow(p,46,'APPEARANCE','THEME, TEXT SIZE, PANEL INVERT');
+        menuRow(p,85,'DISPLAY & POWER','BACKLIGHT, ANIMATION, IDLE DIM');
+        menuRow(p,124,'TESTING','RAW-TX CONFIRM, SWEEP SCOPE');
+        menuRow(p,163,'SYSTEM','IDENTITY, SCREEN & TOUCH, BATTERY');
+        footer(p,'BACK','','');return true;
+      }
+      if(g===1){ // appearance
+        p.text(10,24,'SETTINGS / APPEARANCE',C.vaporPink,2);
         menuRow(p,46,'THEME: '+themes[d.theme],'TAP TO CYCLE COLORS');
         menuRow(p,85,d.font?'TEXT SIZE: STANDARD':'TEXT SIZE: COMPACT','TAP TO CHANGE LIST TYPE');
-        menuRow(p,124,'SYNTHETIC IDENTITY','SEE LAST ACTUALLY TRANSMITTED MAC');
-        menuRow(p,163,'PORTRAIT MODE / LAB','EXPERIMENTAL - RETURN TO LANDSCAPE');
-        footer(p,'BACK','< PREV','HELP');return true;
+        menuRow(p,124,'PANEL INVERT: '+(d.inverted?'ON':'OFF'),'BOARD-SPECIFIC DISPLAY POLARITY');
+        footer(p,'BACK','','');return true;
       }
-      p.text(10,24,'HANDHELD SETTINGS',C.vaporPink,2);
-      menuRow(p,46,'BACKLIGHT: '+br[d.brightness],'TAP TO CYCLE BRIGHTNESS');
-      menuRow(p,85,'ANIMATION: '+an[d.animation],'TAP TO CYCLE FRAME RATE');
-      menuRow(p,124,'IDLE DIM: '+tm[d.timeout],'WAKE TOUCH NEVER STARTS A TEST');
-      menuRow(p,163,'PANEL INVERT: '+(d.inverted?'ON':'OFF'),'BOARD-SPECIFIC DISPLAY POLARITY');
-      footer(p,'BACK','MORE >','HELP');return true;
+      if(g===2){ // display & power
+        p.text(10,24,'SETTINGS / DISPLAY & POWER',C.vaporPink,2);
+        menuRow(p,46,'BACKLIGHT: '+br[d.brightness],'TAP TO CYCLE BRIGHTNESS');
+        menuRow(p,85,'ANIMATION: '+an[d.animation],'TAP TO CYCLE FRAME RATE');
+        menuRow(p,124,'IDLE DIM: '+tm[d.timeout],'WAKE TOUCH NEVER STARTS A TEST');
+        menuRow(p,163,'SCREEN: '+(d.portrait?'PORTRAIT':'LANDSCAPE'),'TAP TO ROTATE (RECALIBRATES TOUCH)');
+        footer(p,'BACK','','');return true;
+      }
+      if(g===3){ // testing
+        p.text(10,24,'SETTINGS / TESTING',C.vaporPink,2);
+        menuRow(p,46,'RAW-TX CONFIRM: '+((d.rawTxConfirm===false)?'OFF':'ON'),'ASK BEFORE DEAUTH / EVIL-TWIN TX');
+        menuRow(p,85,'SWEEP SCOPE: '+sc[d.sweepScope||0],'DEFAULT RANGE FOR RUN ALL');
+        p.text(12,150,'RAW TX: SHIELDED, OWN-NETWORK ONLY',C.yellow);
+        footer(p,'BACK','','');return true;
+      }
+      // system
+      p.text(10,24,'SETTINGS / SYSTEM',C.vaporPink,2);
+      menuRow(p,46,'SYNTHETIC IDENTITY','SEE LAST ACTUALLY TRANSMITTED MAC');
+      menuRow(p,85,'SCREEN & TOUCH','CALIBRATE, TOUCH TEST, DIM DURING TESTS');
+      menuRow(p,124,'BATTERY','CALIBRATE BATTERY READING');
+      footer(p,'BACK','','HELP');return true;
+    }
+    // v1.3 screens: the device draws the detail; the mirror shows where you are.
+    const simple={RESUME:['UNFINISHED RUN',['A suite did not finish (power loss or reset).',
+        'RESUME re-sends the case that was cut off.','Nothing transmits until you tap RESUME.'],
+        ['DISCARD','LATER','RESUME']],
+      LETTERS:['JUMP TO A LETTER',['Tap a letter on the device to jump','to that part of the library.'],['BACK','','']],
+      TOUCHSETUP:['SCREEN & TOUCH',['Dim during tests, landscape and portrait','calibration, and a 5-target touch test.'],['BACK','','']],
+      TOUCHTEST:['TOUCH TEST',['Tap the five crosses on the device.','It reports how far off each tap lands.'],['BACK','RESTART','CALIBRATE']],
+      TOUR:['WELCOME',['A three-page introduction for new users.','Replay it any time from HELP.'],['SKIP','','NEXT >']]};
+    if(simple[screen]){
+      const [title,lines,foot]=simple[screen];
+      p.text(12,26,title,C.vaporPink,2);
+      lines.forEach((line,i)=>p.text(12,70+i*24,line,i===lines.length-1?C.yellow:C.white));
+      footer(p,foot[0],foot[1],foot[2]);return true;
     }
     if(screen==='IDENTITY'){
       const chosen=catalog.byId.get(state.selected),id=state.identity;
@@ -535,6 +599,7 @@
       const pg=state.helpPage||0;
       pages[pg].forEach((line,i)=>p.text(12,61+i*31,line,i===0?C.cyan:i===3?C.green:C.white));
       p.text(12,192,'PAGE '+(pg+1)+'/3',C.muted);
+      button(p,176,186,136,20,'SHOW THE TOUR');
       footer(p,'BACK','NEXT','RECOVERY');return true;
     }
     if(screen==='RECOVERY'){

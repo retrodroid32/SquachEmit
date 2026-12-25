@@ -20,7 +20,7 @@ int main(){
     Topic::General, Topic::Axon, Topic::General, Topic::Drones,
     Topic::Flock, Topic::General, Topic::Hacker, Topic::IBeacon,
     Topic::General, Topic::Raven, Topic::General, Topic::SerialModules,
-    Topic::SmartGlasses, Topic::Trackers
+    Topic::SmartGlasses, Topic::Trackers, Topic::General
   };
   size_t total=0;
   for(size_t i=0;i<kScenarioCount;++i){
@@ -35,7 +35,7 @@ int main(){
       assert(emitted==(roll<60?category:Topic::Transmitting));
     }
   }
-  assert(total==369);
+  assert(total==459);
   for(unsigned roll=0;roll<100;roll++){
     assert(stateTopic(false,Topic::Transmitting,roll)==Topic::Idle);
     assert(stateTopic(false,Topic::Ring,roll)==Topic::Idle);

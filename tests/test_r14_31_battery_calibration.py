@@ -1,4 +1,4 @@
-"""R14.31 battery calibration / user-defined linear 3.2V-4.2V scale."""
+"""R14.31 battery calibration; percent follows the LiPo discharge curve."""
 import pathlib
 import shutil
 import subprocess
@@ -25,24 +25,24 @@ int main(){
   assert(correctedMv(3950,-100)==3850);
   assert(correctedMv(0,-500)==0);
   assert(correctedMv(4900,500)==5000);
-  assert(linearPercent(3000)==0);
-  assert(linearPercent(3200)==0);
-  assert(linearPercent(3700)==50);
-  assert(linearPercent(4000)==80);
-  assert(linearPercent(4050)==85);
-  assert(linearPercent(4200)==100);
-  assert(linearPercent(4010)==81);
-  assert(linearPercent(4040)==84);
   assert(centiVolts(4024)==402);  // 4.024V -> 4.02V
   assert(centiVolts(4025)==403);  // 4.025V -> 4.03V
   assert(centiVolts(4099)==410);  // 4.099V -> 4.10V
   assert(centiVolts(correctedMv(3950,100))==405);
-  assert(linearPercent(4300)==100);
-  assert(linearPercent(correctedMv(3950,100))==85);
-  assert(linearPercent(3200)==0);
-  assert(linearPercent(3700)==50);
-  assert(linearPercent(4000)==80);
-  assert(linearPercent(4200)==100);
+  // Upstream SquachWatch LiPo table, not a straight line: low cells read low.
+  assert(lipoPercent(3000)==0);
+  assert(lipoPercent(2500)==0);
+  assert(lipoPercent(3500)==5);
+  assert(lipoPercent(3600)==10);
+  assert(lipoPercent(3700)==20);
+  assert(lipoPercent(3800)==40);
+  assert(lipoPercent(3900)==60);
+  assert(lipoPercent(4000)==75);
+  assert(lipoPercent(4100)==90);
+  assert(lipoPercent(4200)==100);
+  assert(lipoPercent(4300)==100);
+  assert(lipoPercent(correctedMv(3950,100))==82); // 4.05 V
+  for(unsigned mv=3000;mv<4200;mv+=10)assert(lipoPercent(mv)<=lipoPercent(mv+10)); // monotonic
   return 0;
 }
 """
@@ -59,7 +59,9 @@ int main(){
         src=(ROOT/"src"/"cyd32_ui.cpp").read_text(encoding="utf-8")
         fixture=(ROOT/"tools"/"readme_capture"/"include"/"Preferences.h").read_text(encoding="utf-8")
         self.assertIn("BatteryCalibration",src)
-        self.assertIn('footer("BACK","MORE >","BATTERY");',src)
+        # Battery is reached from Settings > System now, not a page footer.
+        self.assertIn('menuRow(124,"BATTERY","CALIBRATE BATTERY READING");',src)
+        self.assertIn('openSettingsSubmenu(Screen::BatteryCalibration)',src)
         self.assertIn("void batteryCalibrationScreen(){",src)
         self.assertIn("Cyd32UiAction touchBatteryCalibration(int x,int y){",src)
         self.assertIn('setBatteryOffsetMv(0);',src)
@@ -82,7 +84,7 @@ int main(){
         end=src.index("void drawTxBeacon(",start)
         battery=src[start:end]
         self.assertIn("const uint16_t calibrated=correctedBatteryMv();",battery)
-        self.assertIn("SqeBatteryCalibration::linearPercent(calibrated)",battery)
+        self.assertIn("SqeBatteryCalibration::lipoPercent(calibrated)",battery)
         self.assertIn('snprintf(value,sizeof(value),"~%u%%"',battery)
         self.assertIn("const int fill=(int)((unsigned)percent*13u/100u);",battery)
         self.assertNotIn("batteryCharging",battery)

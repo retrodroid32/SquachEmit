@@ -14,7 +14,7 @@ class Cyd32UiGuards(unittest.TestCase):
                      "pinnedBack(", "titleBar(", "bigSquachy(",
                      '"MENU"', '"RUN"', '"STOP"', '"SUITE"',
                      '"TEST LIBRARY / DEVICE TYPE"', 'deviceCategoryName(',
-                     'deviceCategoryCaseAtRank(', '"< PREV"', '"NEXT >"'):
+                     'buildLibraryOrder(', '"< PREV"', '"NEXT >"'):
             self.assertIn(name,self.s)
     def test_squachwatch_panel_geometry_and_polarity(self):
         for name in ('lcd.setRotation(1)','lcd.invertDisplay(panelInverted)',
@@ -45,7 +45,8 @@ class Cyd32UiGuards(unittest.TestCase):
         self.assertNotIn('"BLUETOOTH / BLE"',self.s)
         self.assertNotIn('"WIFI / BEACONS"',self.s)
         self.assertIn('categoryPage*kPageRows',self.s)
-        self.assertIn('deviceCategoryCaseAtRank(',self.s)
+        # Library pages are A-Z by on-screen name, built once per category.
+        self.assertIn('std::sort(libOrder,libOrder+libOrderCount,libNameLess)',self.s)
     def test_r14_single_speech_bubble_with_original_squachy(self):
         # SquachWatch already provides a built-in speech suppression switch.
         # Its original body/pose/outfit engine must stay enabled; the user

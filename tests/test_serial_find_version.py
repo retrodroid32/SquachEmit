@@ -64,7 +64,7 @@ class SerialFindVersionTests(unittest.TestCase):
                                check=True, capture_output=True, text=True)
                 out = subprocess.run([str(folder / "t")], capture_output=True, text=True)
                 self.assertEqual(out.returncode, 0, out.stderr)
-                self.assertIn("v1.2.0 " + sha, out.stdout)
+                self.assertIn("v1.3.0 " + sha, out.stdout)
 
     def test_catalog_hash_matches_workbench(self):
         cc = shutil.which("g++") or shutil.which("clang++")
@@ -86,7 +86,7 @@ class SerialFindVersionTests(unittest.TestCase):
             "process.stdout.write(c.catalogHash(JSON.parse(process.argv[2]).map(id=>({id}))))",
             str(ROOT / "workbench/core.js"), json.dumps(ids)],
             check=True, capture_output=True, text=True).stdout
-        self.assertEqual(len(ids), 369)
+        self.assertEqual(len(ids), 459)
         self.assertEqual(firmware, js)
 
     def test_main_wires_commands(self):

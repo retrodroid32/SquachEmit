@@ -384,6 +384,13 @@
         device=id.startsWith('RID-WIFI-PARROT')?'Parrot ANAFI / OpenDroneID':'OpenDroneID';
         method=desc+' (synthetic '+(c.carrier==='WIFI'?'Wi-Fi':'BLE')+')';
       }
+    } else if(id==='BLE-HACKER-BISCUIT') {
+      device='Biscuit wardriver';
+      method='advertised BLE name "Biscuit" plus ESP-example 128-bit service UUID';
+    } else if(/^BLE-HACKER-(WARDRIVE|IOSESP|WDBRIDGE|WDLINKED)/.test(id)) {
+      device='WardriveESP / GhostESP';
+      method=/NAME$/.test(id)?'advertised BLE scan-response name':
+        'wardriver bridge 128-bit service UUID';
     } else if(id.startsWith('BLE-HACKER-')) {
       device='Flipper Zero';
       method=id==='BLE-HACKER-NAME'?'advertised BLE name':
@@ -392,15 +399,33 @@
           id.slice('BLE-HACKER-'.length));
     } else if(id.startsWith('WIFI-HACKER-')) {
       device=id.startsWith('WIFI-HACKER-PAGER')?'Wi-Fi Pineapple Pager':
-        id==='WIFI-HACKER-PINE'?'Wi-Fi Pineapple':'ESP Deauther';
+        id==='WIFI-HACKER-PINE'?'Wi-Fi Pineapple':
+        id==='WIFI-HACKER-PWNAGOTCHI'?'Pwnagotchi':
+        id==='WIFI-HACKER-EVILTWIN'?'Evil Twin AP':
+        id==='WIFI-HACKER-DEAUTH'?'Deauth Burst':'ESP Deauther';
       method=desc;
     } else if(id.startsWith('BLE-FLOCK-')) {
       device='Flock Safety';method=desc;
     } else if(id.startsWith('WIFI-FLOCK')) {
       device='Flock Safety';method=desc;
+    } else if(id==='BLE-RECORDER-PLAUD') {
+      device='PLAUD voice recorder';
+      method='synthetic BLE manufacturer advertisement; company ID 0x0FB2, no device authentication';
+    } else if(id.startsWith('BLE-CAMERA-')) {
+      device=/ARLO/.test(id)?'Arlo camera':
+        /HIKVISION/.test(id)?'Hikvision camera':
+        /VERKADA/.test(id)?'Verkada camera':
+        /GOPRO/.test(id)?'GoPro camera':
+        /INSTA360/.test(id)?'Insta360 camera':
+        /AXIS/.test(id)?'Axis camera':
+        /YI/.test(id)?'Yi camera':'Camera';
+      method=c.kind==='BleUuid'
+        ?'synthetic BLE service-UUID advertisement; no device authentication'
+        :'synthetic BLE manufacturer advertisement; company ID only, no device authentication';
     } else if(id.startsWith('BLE-META-')) {
       device=id==='BLE-META-LUXOTTICA'?'Luxottica / Ray-Ban':
         id==='BLE-META-SNAP'?'Snap Spectacles':
+        id==='BLE-META-HEYCYAN'?'HeyCyan camera glasses':
         id==='BLE-META-UUID'?'Ray-Ban Meta':'Meta';
       method=desc;
     } else if(id.startsWith('BLE-RAVEN')) {
@@ -411,6 +436,8 @@
       device='Samsung SmartTag';method=desc;
     } else if(id.startsWith('BLE-TILE')) {
       device='Tile tracker';method=desc;
+    } else if(id.startsWith('BLE-TRACK')) {
+      device='Pebblebee tracker';method=desc;
     } else if(id.startsWith('BLE-GOOGLE')) {
       device='Google Find My tracker';method='generic Eddystone UUID (negative control; NOT a tracker)';
     } else if(id.startsWith('BLE-IBEACON')) {
@@ -502,10 +529,11 @@
   // deviceCategory() (tests/test_desktop_category_parity.py checks every case).
   const CATEGORIES=['ALPR','AXON','CAMERAS / DASHCAMS','DRONES / REMOTE ID',
     'FLOCK','GENERAL / CONTROLS','HACKER DEVICES','IBEACON',
-    'LISTENERS','RAVEN','RING','SERIAL MODULES','SMART GLASSES','TRACKERS'];
+    'LISTENERS','RAVEN','RING','SERIAL MODULES','SMART GLASSES','TRACKERS',
+    'VOICE RECORDERS'];
   const CAT=Object.fromEntries(['ALPR','AXON','CAMERAS','DRONES','FLOCK',
     'GENERAL','HACKER','IBEACON','LISTENERS','RAVEN','RING','SERIAL',
-    'GLASSES','TRACKERS'].map((k,i)=>[k,i]));
+    'GLASSES','TRACKERS','RECORDER'].map((k,i)=>[k,i]));
   function hex565(w){
     w=Number(w)&65535;
     const r=(w>>11)&31,g=(w>>5)&63,b=w&31;
@@ -533,6 +561,7 @@
   }
   function categoryFor(s){
     const id=s.id||'',exp=s.expected||'';
+    if(/RECORDER|PLAUD/.test(id))return CAT.RECORDER;
     if(/^V150-|^FORK-OUI-/.test(id)){
       const byLabel={ALPR:CAT.ALPR,CAMERA:CAT.CAMERAS,LISTENER:CAT.LISTENERS,
         RING:CAT.RING,AXON:CAT.AXON,FLOCK:CAT.FLOCK,DRONE:CAT.DRONES,
@@ -543,6 +572,7 @@
       if(id.includes('CAM-'))return CAT.CAMERAS;
       return CAT.GENERAL;
     }
+    if(/^BLE-CAMERA/.test(id))return CAT.CAMERAS;
     if(/^RID-|^OUI-|^BLE-DRONE$|^BLE-NEG-DRONE-UUID$/.test(id))return CAT.DRONES;
     if(/^BLE-AXON|^WIFI-AXON|^WIFI-NEG-AXON-NOHYPHEN$/.test(id))return CAT.AXON;
     if(/^BLE-FLOCK|^WIFI-FLOCK|^BLE-NEG-PENGUIN-9$|^BLE-NEG-BARE9$|^WIFI-NEG-FLOCKHART$/.test(id))return CAT.FLOCK;
@@ -551,7 +581,7 @@
     if(/^BLE-SKIM|^FORK-BLE-SKIM-|^BLE-NEG-JDY16-EXTRA$/.test(id))return CAT.SERIAL;
     if(/^BLE-HACKER|^WIFI-HACKER|^BLE-NEG-FLIP-MFG$|^WIFI-NEG-PAGER-/.test(id))return CAT.HACKER;
     if(/^BLE-IBEACON|^BLE-NEG-IBEACON-SHORT$/.test(id))return CAT.IBEACON;
-    if(/^BLE-AIRTAG|^BLE-TILE|^BLE-SAMSUNG|^BLE-GOOGLE|^BLE-NEG-APPLE$/.test(id))return CAT.TRACKERS;
+    if(/^BLE-AIRTAG|^BLE-TILE|^BLE-TRACK|^BLE-SAMSUNG|^BLE-GOOGLE|^BLE-NEG-APPLE$/.test(id))return CAT.TRACKERS;
     return CAT.GENERAL;
   }
   function batchPlan(all,scope) {
@@ -565,6 +595,90 @@
         return signalName(a).localeCompare(signalName(b))||a.id.localeCompare(b.id);
       });
   }
+  // ---- Remembered serial ports (same rules as web-installer/port-memory.js) ----
+  // Web Serial only exposes USB vendor/product IDs: reuse a remembered port
+  // only when exactly one permitted, free port matches; otherwise ask.
+  function portInfo(port) {
+    var info={};
+    try{info=(port&&typeof port.getInfo==='function'&&port.getInfo())||{};}catch(_){}
+    return Number.isInteger(info.usbVendorId)&&Number.isInteger(info.usbProductId)?
+      {usbVendorId:info.usbVendorId,usbProductId:info.usbProductId}:null;
+  }
+  function choosePort(ports,saved,inUse) {
+    if(!saved||!Array.isArray(ports))return null;
+    var busy=inUse||[];
+    var matches=ports.filter(function(p){
+      if(busy.indexOf(p)>=0)return false;
+      var info=portInfo(p);
+      return !!info&&info.usbVendorId===saved.usbVendorId&&info.usbProductId===saved.usbProductId;
+    });
+    return matches.length===1?matches[0]:null;
+  }
+
+  // ---- Self-contained HTML test report (print or share) ----
+  function escapeHtml(v) {
+    return String(v==null?'':v).replace(/[&<>"']/g,function(ch){
+      return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch];});
+  }
+  var RESULT_LABEL={TP:'Detected',TN:'Correctly quiet',FP:'False alarm',FN:'Missed',
+    WRONG:'Wrong class',UNTESTED:'Not scored',EXCLUDED:'Excluded'};
+  var RESULT_ORDER={FN:0,WRONG:1,FP:2,TP:3,TN:4,UNTESTED:5,EXCLUDED:6};
+  function htmlReport(rows, catalog, meta) {
+    var m=score(rows,catalog),c=m.count,o=meta||{};
+    var pct=function(x){return x==null?'—':(x*100).toFixed(1)+'%';};
+    var expected=c.TP+c.FN+c.WRONG;
+    var list=(rows||[]).map(function(r,i){return {r:r,s:status(r,catalog),i:i};})
+      .sort(function(a,b){return RESULT_ORDER[a.s]-RESULT_ORDER[b.s]||a.i-b.i;});
+    var attention=list.filter(function(x){return x.s==='FN'||x.s==='WRONG'||x.s==='FP';});
+    function row(x){
+      var r=x.r,cs=catalog[trim(r.id)];
+      var why=x.s==='UNTESTED'||x.s==='EXCLUDED'?pendingReason(r,catalog):trim(r.notes);
+      return '<tr class="'+x.s+'"><td><b>'+escapeHtml(RESULT_LABEL[x.s])+'</b></td>'+
+        '<td>'+escapeHtml(cs?signalName(cs):'Unknown device')+'</td>'+
+        '<td><code>'+escapeHtml(r.id)+'</code></td>'+
+        '<td>'+escapeHtml(cs?cs.expected:'')+'</td>'+
+        '<td>'+escapeHtml(trim(r.observed)||'—')+'</td>'+
+        '<td>'+escapeHtml(trim(r.emission)||'—')+'</td>'+
+        '<td>'+escapeHtml(trim(r.window)||'—')+'</td>'+
+        '<td>'+escapeHtml(trim(r.latency_ms)?trim(r.latency_ms)+' ms':'—')+'</td>'+
+        '<td class="why">'+escapeHtml(why.length>220?why.slice(0,217)+'...':why)+'</td></tr>';
+    }
+    var head='<tr><th>Result</th><th>Device</th><th>Case ID</th><th>Expected</th>'+
+      '<th>SquachWatch saw</th><th>Transmitter</th><th>Window</th><th>Latency</th><th>Notes</th></tr>';
+    var facts=[['Generated',o.generated],['Receiver',o.receiverBoard],
+      ['Receiver detection library',o.receiverLibrary],['SquachWatch firmware',o.receiverSha],
+      ['SquachEmit firmware',o.emitterSha],['Run ID prefix',o.runId],['Trials',String(m.total)]];
+    var tiles=[['Detected',c.TP+' of '+expected,'recall '+pct(m.recall)],
+      ['False alarms',String(c.FP),'precision '+pct(m.precision)],
+      ['Wrong class',String(c.WRONG),'counts as a miss and a false alarm'],
+      ['Correctly quiet',String(c.TN),'specificity '+pct(m.specificity)],
+      ['Median latency',m.medianMs==null?'—':Math.round(m.medianMs)+' ms',m.latencyCount+' timed detections'],
+      ['Not scored',String(c.UNTESTED+c.EXCLUDED),'need receiver evidence or were excluded']];
+    return '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'+
+      '<meta name="viewport" content="width=device-width,initial-scale=1">'+
+      '<title>SquachEmit test report '+escapeHtml(o.generated||'')+'</title><style>'+
+      'body{font:14px/1.5 system-ui,-apple-system,Segoe UI,sans-serif;color:#13202e;margin:32px auto;max-width:1100px;padding:0 20px}'+
+      'h1{font-size:26px;margin:0 0 4px}h2{font-size:18px;margin:28px 0 8px}.sub{color:#56677a;margin:0 0 20px}'+
+      'dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px;margin:0}dt{color:#56677a}dd{margin:0;font-family:ui-monospace,monospace;overflow-wrap:anywhere}'+
+      '.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:18px 0}'+
+      '.tile{border:1px solid #cfd8e3;border-radius:8px;padding:10px 12px}.tile b{display:block;font-size:22px}.tile span{color:#56677a;font-size:12px}'+
+      'table{border-collapse:collapse;width:100%;font-size:12.5px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #e1e7ee;vertical-align:top}'+
+      'th{background:#f3f6f9;position:sticky;top:0}code{font-size:11.5px}.why{color:#56677a;max-width:300px}'+
+      'tr.FN td:first-child,tr.WRONG td:first-child{color:#b3261e}tr.FP td:first-child{color:#9a5b00}tr.TP td:first-child,tr.TN td:first-child{color:#1b7a3a}'+
+      'tr.UNTESTED td:first-child,tr.EXCLUDED td:first-child{color:#6b7785}.note{color:#56677a;font-size:12px;margin-top:24px}'+
+      '@media print{body{margin:0}th{position:static}}</style></head><body>'+
+      '<h1>SquachEmit detection test report</h1>'+
+      '<p class="sub">Synthetic test signals from SquachEmit, scored against what the SquachWatch receiver reported.</p>'+
+      '<dl>'+facts.map(function(f){return '<dt>'+escapeHtml(f[0])+'</dt><dd>'+escapeHtml(f[1]||'—')+'</dd>';}).join('')+'</dl>'+
+      '<div class="tiles">'+tiles.map(function(t){return '<div class="tile">'+escapeHtml(t[0])+'<b>'+escapeHtml(t[1])+'</b><span>'+escapeHtml(t[2])+'</span></div>';}).join('')+'</div>'+
+      (attention.length?'<h2>Needs attention ('+attention.length+')</h2><table>'+head+attention.map(row).join('')+'</table>':
+        '<h2>Needs attention</h2><p>No misses, wrong classes or false alarms among the scored trials.</p>')+
+      '<h2>All trials ('+list.length+')</h2><table>'+head+list.map(row).join('')+'</table>'+
+      '<p class="note">Scoring follows tools/score_trials.py: only trials with a normal transmitter end, a complete '+
+      'listening window, a receiver observation and both firmware SHAs count. A trial reported NONE also needs '+
+      'SCAN-VERIFIED notes. Vendor-prefix and model labels are synthetic and can be spoofed.</p>'+
+      '</body></html>';
+  }
   return {CSV_HEADER:CSV_HEADER,LABELS:LABELS,parseTruth:parseTruth,
     normalizeMac:normalizeMac,parseWatchLogCount:parseWatchLogCount,
     parseWatchLogRow:parseWatchLogRow,newWatchLogParser:newWatchLogParser,
@@ -572,5 +686,6 @@
     findUnverifiedWatchObservation:findUnverifiedWatchObservation,
     signalName:signalName,searchCases:searchCases,batchPlan:batchPlan,CATEGORIES:CATEGORIES,categoryFor:categoryFor,remainingEmitterPlan:remainingEmitterPlan,receiverRetestPlan:receiverRetestPlan,catalogHash:catalogHash,receiverCatalog:receiverCatalog,
     status:status,pendingReason:pendingReason,score:score,makeTrial:makeTrial,applyEnd:applyEnd,
-    exportCsv:exportCsv,parseCsv:parseCsv};
+    exportCsv:exportCsv,parseCsv:parseCsv,htmlReport:htmlReport,escapeHtml:escapeHtml,
+    choosePort:choosePort,portInfo:portInfo};
 });

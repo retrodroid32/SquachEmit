@@ -18,7 +18,7 @@
     'recvLog','copyReceiver','autoLogState','autoDetectionFeed','pollNow',
     'trialSelect','trialDetails','emissionStatus','listenWindow',
     'observed','latencyMs','evidenceNotes','saveObservation','observationNotice',
-    'trialRows','importCsv','csvFile','exportCsv','clearTrials',
+    'trialRows','importCsv','csvFile','exportCsv','exportHtml','clearTrials','emitChoose','recvChoose',
     'batchScope','batchDuration','batchGap','batchStart','batchPause','batchRestore','batchStop',
     'batchProgress','batchCount','batchCurrent','pauseLiveLogs','exportRawLogs'];
   var ui={};
@@ -121,7 +121,7 @@
   function option(value,label){var o=document.createElement('option');o.value=value;o.textContent=label;return o;}
   function formatPct(x){return x===null?'—':(x*100).toFixed(1)+'%';}
   function validSha(str){return /^[a-f0-9]{7,40}$/i.test(String(str||'').trim());}
-  // The full 369-case source stays untouched for catalog hashing, RF and batch
+  // The full 459-case source stays untouched for catalog hashing, RF and batch
   // operations. Only the visible manual selector is sorted/searched.
   function renderCaseOptions(preferred){
     var previous=preferred===undefined?ui.caseSelect.value:preferred;
@@ -286,6 +286,7 @@
     ui.saveObservation.disabled=!(selectedTrial>=0 && trials[selectedTrial]);
     ui.clearTrials.disabled=batch.active;
     ui.importCsv.disabled=batch.active;
+    ui.exportHtml.disabled=!trials.length;
     desktopEvent('state',{
       emitterConnected:connected,
       receiverConnected:receiver,
@@ -297,7 +298,7 @@
   function updateBatchUi(){
     var ready=!!devices.emitter.port&&!!devices.receiver.port&&
       !opening.emitter&&!opening.receiver&&ui.authorization.checked&&
-      !startingRun&&!awaitingBegin&&!transmitting&&cases.length===369;
+      !startingRun&&!awaitingBegin&&!transmitting&&cases.length===459;
     var duration=Number(ui.batchDuration.value),gap=Number(ui.batchGap.value);
     var valid=Number.isInteger(duration)&&duration>=3&&duration<=30&&
       Number.isInteger(gap)&&gap>=3&&gap<=30;
@@ -310,9 +311,9 @@
       ui[id].disabled=batch.active;
     });
     ui.caseSearchClear.disabled=batch.active||preparingBatch||!ui.caseSearch.value;
-    ui.batchProgress.max=batch.queue.length||cases.length||369;
+    ui.batchProgress.max=batch.queue.length||cases.length||459;
     ui.batchProgress.value=batch.completed;
-    text('batchCount',batch.completed+' / '+(batch.queue.length||cases.length||369)+
+    text('batchCount',batch.completed+' / '+(batch.queue.length||cases.length||459)+
       ' completed · '+batch.failures+' failed attempts · '+
       batch.unverified+' unverified cases'+
       (batch.active?(batch.paused?' · PAUSED':batch.pauseRequested?' · PAUSING':' · RUNNING'):''));
@@ -713,7 +714,7 @@
     // Do not silently skip a test when the transmitter never confirms RUN,
     // reports an error, or fails to finish. The CSV is created from actual
     // TRUTH records, whereas the queue index represents attempted cases.
-    // Advancing on failure previously made "369 complete" possible with
+    // Advancing on failure previously made "459 complete" possible with
     // substantially fewer transmitted trials in the exported CSV.
     if(failed){
       batch.failures++;
@@ -1119,7 +1120,29 @@
       }
     }
   }
-  async function connect(role){
+  // ---- Remembered ports: Connect reopens the last board without the
+  // chooser when exactly one permitted, free port matches (core.choosePort).
+  function portKey(role){return 'squachemit.workbench.port.'+role;}
+  function savedPort(role){
+    try{var v=JSON.parse(localStorage.getItem(portKey(role))||'null');
+      return v&&Number.isInteger(v.usbVendorId)&&Number.isInteger(v.usbProductId)?v:null;}catch(_){return null;}
+  }
+  async function rememberedPort(role){
+    if(!navigator.serial||!navigator.serial.getPorts)return null;
+    var other=devices[role==='emitter'?'receiver':'emitter'].port;
+    try{return core.choosePort(await navigator.serial.getPorts(),savedPort(role),other?[other]:[]);}
+    catch(_){return null;}
+  }
+  async function refreshPortHints(){
+    for(var role of ['emitter','receiver']){
+      var known=!devices[role].port&&!!(await rememberedPort(role));
+      var connectButton=role==='emitter'?ui.emitConnect:ui.recvConnect;
+      var chooseButton=role==='emitter'?ui.emitChoose:ui.recvChoose;
+      connectButton.textContent=known?'Reconnect':'Connect';
+      chooseButton.hidden=!known;
+    }
+  }
+  async function connect(role,forceChooser){
     if(opening[role]||devices[role].port)return;
     if(!window.isSecureContext || !navigator.serial){
       notice('Web Serial requires HTTPS/localhost and desktop Chrome or Edge.',true);return;
@@ -1127,11 +1150,13 @@
     opening[role]=true;updateButtons();
     var port=null;
     try{
-      port=await navigator.serial.requestPort();
+      port=forceChooser?null:await rememberedPort(role);
+      if(!port)port=await navigator.serial.requestPort();
       var baud=role==='emitter'?devices.emitter.baud:Number(ui.receiverBaud.value);
       if(!Number.isSafeInteger(baud)||baud<300||baud>4000000)
         throw new Error('Unsupported baud rate.');
       await port.open({baudRate:baud});
+      try{var info=core.portInfo(port);if(info)localStorage.setItem(portKey(role),JSON.stringify(info));}catch(_){}
       var d=devices[role];d.port=port;d.baud=baud;d.buffer='';
       if(role==='emitter'){
          epoch++;transmitting=false;cancelRunAck();
@@ -1149,6 +1174,7 @@
       notice(role+' connection failed: '+e.message,true);
       updateButtons();
     }
+    void refreshPortHints();
   }
   async function disconnect(role){
     var d=devices[role],p=d.port;
@@ -1169,6 +1195,7 @@
     try{await p.close();}catch(_){}
     d.reader=null;d.reading=null;
     append(role,'\n[disconnected]\n');updateButtons();
+    void refreshPortHints();
   }
   function sendEmitter(command){
     // Serialize STOP behind a pending RUN to avoid colliding writable locks.
@@ -1290,7 +1317,7 @@
           }
         }
         if(token!==runToken || !devices.emitter.port)return;
-        // An intermittent LOG timeout cannot halt a 369-signal suite.
+        // An intermittent LOG timeout cannot halt a 459-signal suite.
         // The individual case remains UNTESTED unless independent receiver
         // evidence is subsequently captured with a complete baseline.
         if(fromBatch&&!baseline){
@@ -1404,7 +1431,7 @@
   }
   function applyReceiverLibrary(){
     if(trials.length || batch.active)throw Error('Export and clear the existing trial ledger before switching receiver libraries');
-    if(!forkProfile || baseCases.length!==369)throw Error('Receiver catalog is not available');
+    if(!forkProfile || baseCases.length!==459)throw Error('Receiver catalog is not available');
     cases=core.receiverCatalog(baseCases,ui.receiverLibrary.value,forkProfile);
     cases.sort(function(a,b){return a.id.localeCompare(b.id);});
     catalog={};
@@ -1441,8 +1468,8 @@
       if(forkProfile.schema!==1 || forkProfile.baseline_expected_source!=='tests/cases.json' ||
          !forkProfile.signature_blob_sha || Object.keys(forkProfile.overrides||{}).length!==19)
         throw new Error('Unexpected receiver fork expectation profile');
-      if(!Array.isArray(data)||data.length!==369)
-        throw new Error('Expected exactly 369 current firmware catalog cases');
+      if(!Array.isArray(data)||data.length!==459)
+        throw new Error('Expected exactly 459 current firmware catalog cases');
       var ids=new Set();
       data.forEach(function(c){
         if(!c||typeof c.id!=='string'||ids.has(c.id)||
@@ -1460,7 +1487,7 @@
       ui.observed.replaceChildren(option('','Not evaluated'));
       values.forEach(function(s){ui.observed.appendChild(option(s,s));});
       chooseCase();redrawTrials();updateBatchUi();
-      notice('Loaded 369 synthetic test cases for '+ui.receiverLibrary.options[ui.receiverLibrary.selectedIndex].text+'. Nothing is transmitting.',false);
+      notice('Loaded 459 synthetic test cases for '+ui.receiverLibrary.options[ui.receiverLibrary.selectedIndex].text+'. Nothing is transmitting.',false);
     }catch(e){
       notice('Catalog could not load: '+e.message+'. Run the published workbench site or the build-installer static output.',true);
       ui.caseSelect.replaceChildren(option('','Case catalog unavailable'));
@@ -1556,8 +1583,11 @@
   });
   ui.authorization.addEventListener('change',updateButtons);
   ui.duration.addEventListener('input',updateButtons);
-  ui.emitConnect.addEventListener('click',function(){void connect('emitter');});
-  ui.recvConnect.addEventListener('click',function(){void connect('receiver');});
+  ui.emitConnect.addEventListener('click',function(){void connect('emitter',false);});
+  ui.recvConnect.addEventListener('click',function(){void connect('receiver',false);});
+  ui.emitChoose.addEventListener('click',function(){void connect('emitter',true);});
+  ui.recvChoose.addEventListener('click',function(){void connect('receiver',true);});
+  void refreshPortHints();
   ui.emitDisconnect.addEventListener('click',function(){void disconnect('emitter');});
   ui.recvDisconnect.addEventListener('click',function(){void disconnect('receiver');});
   ui.runCase.addEventListener('click',function(){void run(false);});
@@ -1633,6 +1663,17 @@
     download('squachemit-trials-'+new Date().toISOString().slice(0,10)+'.csv',
       core.exportCsv(trials));
     notice('Exported '+trials.length+' trials. Run tools/score_trials.py on the CSV to reproduce statistics.',false);
+  });
+  ui.exportHtml.addEventListener('click',function(){
+    var stamp=new Date().toISOString();
+    download('squachemit-report-'+stamp.slice(0,10)+'.html',
+      core.htmlReport(trials,catalog,{generated:stamp.replace('T',' ').slice(0,19)+' UTC',
+        receiverBoard:ui.receiverBoard.value,
+        receiverLibrary:ui.receiverLibrary.options&&ui.receiverLibrary.selectedIndex>=0?
+          ui.receiverLibrary.options[ui.receiverLibrary.selectedIndex].text:ui.receiverLibrary.value,
+        receiverSha:ui.receiverSha.value.trim(),emitterSha:ui.emitterSha.value.trim(),
+        runId:ui.runId.value.trim()}),'text/html;charset=utf-8');
+    notice('Exported an HTML report of '+trials.length+' trials. Open it in a browser to read, print or share.',false);
   });
   ui.importCsv.addEventListener('click',function(){ui.csvFile.click();});
   ui.csvFile.addEventListener('change',async function(){

@@ -3,7 +3,7 @@
   const params = new URLSearchParams(location.search);
   const lab = params.get('lab') === '1';
   const el = id => document.getElementById(id);
-  const ui = Object.fromEntries(['board','build','buildDetails','confirm','notice','channelBadge','enterLab','exitLab','installArea','installLocked','installButton','downloadBin','serialState','connect','disconnect','serialLog','command','commandForm','send','clear','saveLog','baudRate','customBaud','baudHint','runningBuild'].map(k => [k,el(k)]));
+  const ui = Object.fromEntries(['board','build','buildDetails','confirm','notice','channelBadge','enterLab','exitLab','installArea','installLocked','installButton','downloadBin','serialState','connect','disconnect','serialLog','command','commandForm','send','clear','saveLog','baudRate','customBaud','baudHint','runningBuild','updateBoard','choosePort'].map(k => [k,el(k)]));
   let catalog = { builds: [] }, visible = [], selected = null;
   // Never unlock flashing/download until this selected build's exact four
   // published segments and manifest have passed checksum/offset validation.
@@ -245,7 +245,36 @@
     ui.runningBuild.hidden = !text;
     ui.runningBuild.style.whiteSpace = 'pre-line';
     txt(ui.runningBuild, text);
+    renderUpdate();
   }
+  // ---- UPDATE THIS BOARD: pick the matching build, free the port ----
+  // Flashing itself still needs the board confirmation tick and the
+  // browser's own CONNECT & INSTALL click: nothing is flashed from here.
+  function renderUpdate() {
+    if (!ui.updateBoard) return;
+    const plan = check && check.updatePlan ? check.updatePlan(running, visible) : null;
+    ui.updateBoard.hidden = !plan;
+    if (plan) {
+      txt(ui.updateBoard, `UPDATE THIS BOARD TO ${plan.version || plan.title}`);
+      ui.updateBoard.dataset.board = plan.board;
+      ui.updateBoard.dataset.build = plan.buildId;
+    }
+  }
+  async function prepareUpdate() {
+    const board = ui.updateBoard.dataset.board, build = ui.updateBoard.dataset.build;
+    if (!board || !build) return;
+    await disconnect(); // the installer needs the serial port
+    void refreshPortHint();
+    ui.board.value = board;
+    buildOptions();
+    ui.build.value = build;
+    selectBuild();
+    ui.updateBoard.hidden = true;
+    notice(`Ready to update this board to ${selected ? (selected.title || selected.id) : 'the selected build'}. ` +
+           'Wait for INTEGRITY: PASS, tick the board confirmation, then CONNECT & INSTALL FIRMWARE.', 'warn');
+    if (ui.buildDetails.scrollIntoView) ui.buildDetails.scrollIntoView({behavior: 'smooth', block: 'start'});
+  }
+  if (ui.updateBoard) ui.updateBoard.addEventListener('click', () => { void prepareUpdate(); });
   function parseLine(line) {
     const v = check && check.parseVersion(line);
     if (v) { running = v; renderRunning(); return; }
@@ -296,7 +325,23 @@
     try { if(writer) {writer.releaseLock();writer=null;} } catch (_) {}
     try { if(p) await p.close(); } catch (e) {append(`[port close: ${e.message}]\n`);}
   }
-  ui.connect.addEventListener('click', async()=>{
+  // ---- Remember the chosen port (see port-memory.js) ----
+  const memory = (typeof self !== 'undefined' && self.SquachPortMemory) || null;
+  const PORT_KEY = 'squachemit.installer.port';
+  let storage = null;
+  try { storage = window.localStorage; } catch (_) {}
+  async function rememberedPort() {
+    if (!memory || !storage || !navigator.serial || !navigator.serial.getPorts) return null;
+    try { return memory.choose(await navigator.serial.getPorts(), memory.load(storage, PORT_KEY), []); }
+    catch (_) { return null; }
+  }
+  async function refreshPortHint() {
+    const saved = memory && storage ? memory.load(storage, PORT_KEY) : null;
+    const known = !!(await rememberedPort());
+    if (ui.choosePort) ui.choosePort.hidden = !known || !!port;
+    if (!port && !connecting) txt(ui.connect, known ? `RECONNECT (${memory.describe(saved)})` : 'CONNECT SERIAL');
+  }
+  async function connectSerial(forceChooser) {
     if (port || connecting) return;
     if (!('serial' in navigator) || !window.isSecureContext) {
       append('Web Serial unavailable. Use desktop Chrome or Edge over HTTPS.\n');
@@ -310,8 +355,11 @@
     connecting = true;
     setState(false);
     try {
-      port = await navigator.serial.requestPort();
+      // Reopen the last board without the chooser when it's unambiguous.
+      port = forceChooser ? null : await rememberedPort();
+      if (!port) port = await navigator.serial.requestPort();
       await port.open({baudRate});
+      if (memory && storage) memory.save(storage, PORT_KEY, port);
       activeBaudRate = baudRate;
       connecting = false;
       setState(true);
@@ -325,9 +373,12 @@
     } finally {
       connecting = false;
       if (!port) setState(false);
+      void refreshPortHint();
     }
-  });
-  ui.disconnect.addEventListener('click',disconnect);
+  }
+  ui.connect.addEventListener('click', () => { void connectSerial(false); });
+  if (ui.choosePort) ui.choosePort.addEventListener('click', () => { void connectSerial(true); });
+  ui.disconnect.addEventListener('click',async()=>{await disconnect();void refreshPortHint();});
   async function send(cmd) {
     if (!port || !cmd) return;
     try {
@@ -349,4 +400,5 @@
   });
   window.addEventListener('beforeunload',()=>{ if(reader) reader.cancel().catch(()=>{}); });
   setState(false);
+  void refreshPortHint();
 })();

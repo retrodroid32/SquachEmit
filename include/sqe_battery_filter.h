@@ -8,6 +8,14 @@ namespace SqeBattery {
 static constexpr size_t kSamples=32;
 static constexpr size_t kConsensusWindows=4;
 static constexpr uint16_t kMaxWindowSpanMv=60; // battery-side agreement
+// Battery windows are only taken with the radio idle. Wi-Fi/BLE transmit
+// current sags the cell by tens of millivolts (reading low), and its ripple
+// trips the noise check below; three noisy windows in a row blanked the
+// header to "--" for the rest of a long suite.
+static constexpr uint32_t kRadioSettleMs=1500;
+inline bool quietForSample(bool radioActive,uint32_t now,uint32_t lastRadioMs){
+  return !radioActive&&(lastRadioMs==0||now-lastRadioMs>=kRadioSettleMs);
+}
 
 inline uint16_t trimmedAdcMillivolts(const uint16_t (&values)[kSamples],
                                     uint16_t& spread,uint16_t& coreSpread){
@@ -26,10 +34,12 @@ inline uint16_t trimmedAdcMillivolts(const uint16_t (&values)[kSamples],
   return (uint16_t)((sum+10u)/20u);
 }
 inline int voltagePercent(uint16_t mv){
-  // Approximate *resting* single-cell Li-ion voltage to capacity table.
+  // Resting single-cell LiPo voltage to capacity: the same table upstream
+  // SquachWatch uses (boardBatteryPct), so Emit and Watch agree. Published
+  // resting tables put 3.70 V at roughly 10-30% and 3.85 V near 50%.
   // USB charging and active radio load make true SOC unobservable.
-  static constexpr uint16_t volts[]={3000,3300,3500,3600,3700,3750,3800,3850,3900,4000,4100,4200};
-  static constexpr uint8_t percents[]={0,5,10,15,25,35,45,55,65,80,92,100};
+  static constexpr uint16_t volts[]={3300,3500,3600,3700,3750,3800,3850,3900,4000,4100,4200};
+  static constexpr uint8_t percents[]={0,5,10,20,30,40,50,60,75,90,100};
   if(mv<=volts[0])return 0;
   for(size_t i=1;i<sizeof(volts)/sizeof(volts[0]);++i){
     if(mv<=volts[i])
@@ -40,6 +50,7 @@ inline int voltagePercent(uint16_t mv){
 }
 struct Meter {
   uint16_t rawMillivolts=0;
+  uint16_t lastWindowMillivolts=0; // every window, even rejected ones
   uint16_t filteredMillivolts=0;
   uint16_t sampleSpreadMillivolts=0;
   uint16_t coreSpreadMillivolts=0;
@@ -57,6 +68,7 @@ struct Meter {
   bool accept(const uint16_t (&adc)[kSamples]){
     uint16_t spread=0,core=0;
     const uint32_t mv=2u*(uint32_t)trimmedAdcMillivolts(adc,spread,core);
+    lastWindowMillivolts=(uint16_t)(mv>65535u?65535u:mv);
     sampleSpreadMillivolts=(uint16_t)(2u*spread);
     coreSpreadMillivolts=(uint16_t)(2u*core);
     // Reject noisy samples even if their average happens to be plausible.

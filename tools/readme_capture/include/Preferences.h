@@ -14,6 +14,9 @@ inline uint8_t mock_background_value=9;
 // Favorites bitmap blob ("fav"); length 0 means no saved favorites.
 inline uint8_t mock_fav[256]={0};
 inline size_t mock_fav_len=0;
+// Landscape touch fit ("touchland"); false emulates a fresh board.
+inline bool mock_landscape_touch_saved=true;
+inline bool mock_tour_done=false;
 class Preferences{
 public:
  int32_t getInt(const char* name,int32_t fallback) {
@@ -38,6 +41,7 @@ public:
  void end(){}
  bool getBool(const char* name,bool defaultVal){
   if(std::strcmp(name,"batshow_v")==0)return mock_battery_display_volts;
+  if(std::strcmp(name,"tourdone")==0)return mock_tour_done;
   return defaultVal;
  }
  bool isKey(const char* name){return std::strcmp(name,"bg_sqwatch")==0&&mock_background_saved;}
@@ -45,6 +49,7 @@ public:
   if(std::strcmp(name,"fit")==0)return mock_portrait_fit_saved?28:0;
   if(std::strcmp(name,"touchport")==0&&!mock_portrait_touch_saved)return 0;
   if(std::strcmp(name,"fav")==0)return mock_fav_len;
+  if(std::strcmp(name,"touchland")==0&&!mock_landscape_touch_saved)return 0;
   return 10;
  } // simulated previously calibrated touch unless intentionally absent
  size_t getBytes(const char* name,void* output,size_t length){
@@ -71,10 +76,12 @@ public:
   }
   if(std::strcmp(name,"touchport")==0)mock_portrait_touch_saved=true;
   if(std::strcmp(name,"fit")==0)mock_portrait_fit_saved=true;
+  if(std::strcmp(name,"touchland")==0)mock_landscape_touch_saved=true;
   return length;
  }
  void putBool(const char* name,bool value){
   if(std::strcmp(name,"batshow_v")==0)mock_battery_display_volts=value;
+  if(std::strcmp(name,"tourdone")==0)mock_tour_done=value;
  }
  void remove(const char*){}
 };
