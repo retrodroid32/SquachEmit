@@ -858,6 +858,8 @@ void sqeSetStxReport(bool on) {
 static SqeMesh::Table<8> g_meshPeers;
 static bool     g_meshOn = false;          // headless-board toggle (serial/NVS)
 static bool     g_meshAdvUp = false;       // presence advert currently set
+static uint8_t  g_meshBody[SquachMesh::LEN_MAX]; // appearance body currently on air
+static size_t   g_meshBodyLen = 0;
 static uint32_t g_meshNextScan = 0;
 static uint32_t g_meshNextPush = 0;
 static const char* kMeshNs = "sqemesh";
@@ -910,12 +912,18 @@ class MeshScanCallbacks : public NimBLEScanCallbacks {
 };
 static MeshScanCallbacks g_meshScanCb;
 
-static void meshBroadcast() {
-  if (!beginBle()) return;
+// Build this device's current presence body (appearance from the live
+// outfit/background + chosen nick). Returns the encoded length.
+static size_t meshBuildBody(uint8_t* body) {
   SquachMesh::Peer me = SqeMesh::appearanceFromLook(meshOutfit(), meshBackground());
   me.nick = meshNickValue();
+  return SquachMesh::encode(me, body);
+}
+
+static void meshBroadcast() {
+  if (!beginBle()) return;
   uint8_t body[SquachMesh::LEN_MAX];
-  const size_t n = SquachMesh::encode(me, body);
+  const size_t n = meshBuildBody(body);
   uint8_t mfg[2 + SquachMesh::LEN_MAX];
   mfg[0] = (uint8_t)(SquachMesh::COMPANY_ID & 0xFF);
   mfg[1] = (uint8_t)(SquachMesh::COMPANY_ID >> 8);
@@ -926,6 +934,8 @@ static void meshBroadcast() {
   g_adv->stop();
   g_adv->setAdvertisementData(data);
   g_adv->start();
+  memcpy(g_meshBody, body, n);  // remember what's on air so we can detect changes
+  g_meshBodyLen = n;
   g_meshAdvUp = true;
 }
 
@@ -959,7 +969,15 @@ static void meshTick() {
   const bool idle = !g_active && !g_suite && !g_wifiSta;
   if (!meshEnabled() || !idle) { meshStop(); return; }
   const uint32_t now = millis();
-  if (!g_meshAdvUp) { meshBroadcast(); g_meshNextScan = now; }
+  if (!g_meshAdvUp) {
+    meshBroadcast(); g_meshNextScan = now;
+  } else {
+    // Appearance can change (outfit/nick) while presence stays on; re-broadcast
+    // so the watch always sees the look shown on screen, not a stale one.
+    uint8_t body[SquachMesh::LEN_MAX];
+    const size_t n = meshBuildBody(body);
+    if (n != g_meshBodyLen || memcmp(body, g_meshBody, n) != 0) meshBroadcast();
+  }
   if ((int32_t)(now - g_meshNextScan) >= 0) {
     NimBLEScan* scan = NimBLEDevice::getScan();
     if (scan) {
