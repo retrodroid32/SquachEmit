@@ -26,6 +26,7 @@
 #include "scenario_library.h"
 #include "sqe_suite_resume.h"
 #include "sqe_stx.h"
+#include "sqe_wifi_store.h"
 #include <Preferences.h>
 #if defined(SQE_WAVESHARE_C5)
 #include "c5_ui.h"
@@ -87,6 +88,14 @@ static volatile uint8_t g_stxObserved = SqeStx::L_NONE;
 static volatile int8_t  g_stxRssi  = -128;
 static unsigned g_stxPass = 0, g_stxFail = 0, g_stxMissing = 0;
 static const char* kStxNs = "sqestx";
+
+// ---- Wi-Fi network manager (optional station mode for OTA / results) ----
+// Saved networks (sqe_wifi_store.h) the operator joins when idle. Station mode
+// shares the one radio with the SoftAP/raw-802.11 test emissions, so a join is
+// refused while a case or suite is running and is dropped when one starts.
+static SqeWifiStore::Store g_wifi{};
+static const char* kWifiNs = "sqewifi";
+static bool g_wifiSta = false;      // currently associated in station mode
 
 // ---- Resume an interrupted suite (see sqe_suite_resume.h) ----
 // g_resumeSaved: a record is in NVS (so clearing costs a flash write only
@@ -840,6 +849,79 @@ void sqeSetStxReport(bool on) {
   Serial.printf("VERDICT,REPORT,%s\n", on ? "ON" : "OFF");
 }
 
+// ---- Wi-Fi manager runtime ----
+static void wifiLoad() {
+  Preferences nvs;
+  if (nvs.begin(kWifiNs, true)) {
+    if (nvs.getBytesLength("store") == sizeof(g_wifi))
+      nvs.getBytes("store", &g_wifi, sizeof(g_wifi));
+    nvs.end();
+  }
+  if (g_wifi.count > SqeWifiStore::kMaxNetworks) g_wifi.count = 0; // corrupt blob
+}
+static void wifiSave() {
+  Preferences nvs;
+  if (nvs.begin(kWifiNs, false)) { nvs.putBytes("store", &g_wifi, sizeof(g_wifi)); nvs.end(); }
+  else Serial.println("WARN,WIFI_SAVE_UNAVAILABLE");
+}
+static void wifiList() {
+  Serial.printf("WIFI,COUNT,%u\n", (unsigned)g_wifi.count);
+  for (uint8_t i = 0; i < g_wifi.count; ++i)
+    Serial.printf("WIFI,NET,%u,%s,%s\n", i, g_wifi.nets[i].ssid,
+                  g_wifi.nets[i].pass[0] ? "SECURED" : "OPEN");
+}
+static void wifiStatus() {
+  if (g_wifiSta && WiFi.status() == WL_CONNECTED)
+    Serial.printf("WIFI,STATUS,CONNECTED,%s,%s,%d\n",
+                  WiFi.SSID().c_str(), WiFi.localIP().toString().c_str(),
+                  (int)WiFi.RSSI());
+  else
+    Serial.println("WIFI,STATUS,DISCONNECTED");
+}
+static void wifiDisconnect() {
+  WiFi.disconnect(true);
+  WiFi.mode(WIFI_OFF);
+  g_wifiSta = false;
+  Serial.println("WIFI,DISCONNECTED");
+}
+// Associate to saved network `index`. Idle only — never clobber a live test
+// radio. Bounded blocking wait (the operator issued this by hand at idle).
+static bool wifiJoin(int index) {
+  if (g_active || g_suite) { Serial.println("ERROR,WIFI_REQUIRES_IDLE"); return false; }
+  if (index < 0 || index >= (int)g_wifi.count) { Serial.println("ERROR,WIFI_NO_SUCH_NET"); return false; }
+  const SqeWifiStore::Net& n = g_wifi.nets[index];
+  Serial.printf("WIFI,JOINING,%s\n", n.ssid);
+  WiFi.mode(WIFI_STA);
+  WiFi.begin(n.ssid, n.pass[0] ? n.pass : nullptr);
+  const uint32_t start = millis();
+  while (WiFi.status() != WL_CONNECTED && millis() - start < 8000) delay(100);
+  if (WiFi.status() == WL_CONNECTED) {
+    g_wifiSta = true;
+    Serial.printf("WIFI,CONNECTED,%s,%s\n", n.ssid, WiFi.localIP().toString().c_str());
+    return true;
+  }
+  WiFi.disconnect(true);
+  WiFi.mode(WIFI_OFF);
+  g_wifiSta = false;
+  Serial.printf("WIFI,JOIN_FAILED,%s\n", n.ssid);
+  return false;
+}
+// A test case is about to seize the radio: the station link (if any) is lost.
+static void wifiDropForTest() {
+  if (!g_wifiSta) return;
+  g_wifiSta = false;
+  Serial.println("WIFI,DROPPED_FOR_TEST");
+}
+// Resolve a serial argument that is either a list index or an SSID.
+static int wifiIndexFromArg(const String& arg) {
+  String a = arg; a.trim();
+  if (!a.length()) return -1;
+  bool numeric = true;
+  for (size_t i = 0; i < a.length(); ++i) if (!isdigit((unsigned char)a[i])) { numeric = false; break; }
+  if (numeric) return a.toInt();
+  return g_wifi.find(a.c_str());
+}
+
 // One entry point for serial SUITE, the CYD confirm screen and the C5 button.
 // scope is a SqeSweepScope value limiting which cases run (ALL by default).
 static void startSuite(int category, uint8_t scope) {
@@ -957,6 +1039,7 @@ static bool startScenario(const Scenario* s, uint32_t duration = kDefaultMs) {
   if (!s) return false;
   if (g_active) finish("interrupted");
   stopTx();
+  wifiDropForTest();  // a test case seizes the radio; station link (if any) ends
   ++g_caseNumber;
   g_address[0] = '\0';
   bool ok = false;
@@ -1207,6 +1290,28 @@ static void command(String cmd) {
     Serial.printf("VERDICT,REPORT,%s\n", sqeStxReportEnabled() ? "ON" : "OFF");
     return;
   }
+  if (cmd.equalsIgnoreCase("WIFI LIST"))       { wifiList(); return; }
+  if (cmd.equalsIgnoreCase("WIFI STATUS"))     { wifiStatus(); return; }
+  if (cmd.equalsIgnoreCase("WIFI DISCONNECT")) { wifiDisconnect(); return; }
+  if (cmd.startsWith("WIFI ADD ") || cmd.startsWith("wifi add ")) {
+    String rest = cmd.substring(9); rest.trim();
+    const int sp = rest.indexOf(' ');
+    const String ssid = (sp < 0 ? rest : rest.substring(0, sp));
+    const String pass = (sp < 0 ? String("") : rest.substring(sp + 1));
+    if (g_wifi.add(ssid.c_str(), pass.c_str())) { wifiSave(); Serial.printf("WIFI,ADDED,%s\n", ssid.c_str()); }
+    else Serial.println("ERROR,WIFI_ADD (empty/too-long SSID, pass>63, or list full)");
+    return;
+  }
+  if (cmd.startsWith("WIFI REMOVE ") || cmd.startsWith("wifi remove ")) {
+    const int idx = wifiIndexFromArg(cmd.substring(12));
+    if (idx >= 0 && idx < (int)g_wifi.count) { g_wifi.removeAt(idx); wifiSave(); Serial.println("WIFI,REMOVED"); }
+    else Serial.println("ERROR,WIFI_NO_SUCH_NET");
+    return;
+  }
+  if (cmd.startsWith("WIFI JOIN ") || cmd.startsWith("wifi join ")) {
+    wifiJoin(wifiIndexFromArg(cmd.substring(10)));
+    return;
+  }
   if (cmd.equalsIgnoreCase("PUSH ON")) { cyd32UiSetFramePush(true); return; }
   if (cmd.equalsIgnoreCase("PUSH OFF")) { cyd32UiSetFramePush(false); return; }
   if (cmd.equalsIgnoreCase("PUSH STATUS")) { cyd32UiPrintFramePushStatus(); return; }
@@ -1303,6 +1408,7 @@ void setup() {
   while (!Serial && millis() - t0 < 1800) delay(10);
   WiFi.mode(WIFI_OFF);
   stxLoadPref();  // restore the "Report verdicts (SquashMesh)" toggle
+  wifiLoad();     // restore saved station-mode networks
   #if defined(SQE_WAVESHARE_C5)
   Serial.printf("BOOT,SquachEmit," SQE_FIRMWARE_VERSION ",ESP32-C5-Waveshare-2.8,%u-CASES\n", (unsigned)kScenarioCount);
   printVersion();

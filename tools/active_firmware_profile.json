@@ -3,10 +3,10 @@
   "scenario_count": 459,
   "firmware_sources": {
     "SquachEmit.ino": "90b4205813a2f7885bc1e12ce7431eebf7249f45",
-    "include": "84e0b6448fcbdd5fc130cc1196415b5e963429be",
+    "include": "cabb75fac8a76aaba0d2b76a18e6a61c0b151674",
     "lib": "bbb71a1b441d98f3ada5d709c4b67a1c3395d161",
     "platformio.ini": "c3ff3725248b4c67d60da6903982515031c501f6",
-    "src": "636130c13374f46dfd38f8c7506f2b9d8d4d5ceb"
+    "src": "d82f9bc88505fa979204c1b42b9ad93e54b5ccc0"
   },
   "builds": {
     "cyd32-st7798": {
