@@ -2,13 +2,13 @@
 
 **An ESP32 signal emulator for testing SquachWatch detection accuracy.**
 
-[Web Installer](https://retrodroid32.github.io/SquachEmit/) · [v1.2.0 Public Release](https://github.com/retrodroid32/SquachEmit/releases/tag/v1.2.0) · [SquachWatch-CYD](https://github.com/retrodroid32/SquachWatch-CYD) · [Report an Issue](https://github.com/retrodroid32/SquachEmit/issues)
+[Web Installer](https://retrodroid32.github.io/SquachEmit/) · [v1.3.0 Public Release](https://github.com/retrodroid32/SquachEmit/releases/tag/v1.3.0) · [v1.2.0 Public Release](https://github.com/retrodroid32/SquachEmit/releases/tag/v1.2.0) · [SquachWatch-CYD](https://github.com/retrodroid32/SquachWatch-CYD) · [Report an Issue](https://github.com/retrodroid32/SquachEmit/issues)
 
 SquachEmit is a standalone, open-source test transmitter built to exercise the detection signatures used by [SquachWatch-CYD](https://github.com/retrodroid32/SquachWatch-CYD). It broadcasts **synthetic, time-limited BLE advertisements and ordinary 2.4 GHz Wi-Fi test signals**, while separate offline fixtures cover additional receiver-only patterns.
 
 The purpose is to measure **hits, misses, false positives, classification accuracy, and detection latency** using controlled test cases. A test signal resembling a named product **does not authenticate that product or indicate its real-world presence**.
 
-> **Current public release: v1.2.0 — 369-Case Detection Suite, Category Runs & Faster Testing.** The CYD 3.2 has been flashed and tested by the owner, including fork detections on a SquachWatch receiver; all three board targets are compiled in GitHub CI. That is not a claim of C5/S3 physical verification, per-case receiver verification or hardware certification. See the [v1.2.0 release notes](docs/RELEASE_V1.2.0.md) for the exact changes and limitations.
+> **Current public release: v1.3.0 — 459-Case Detection Suite, SquashMesh + STX & Wi-Fi Manager.** The CYD 3.2 has been flashed and exercised by the owner; all three board targets are compiled and host-tested in GitHub CI. Two-device bench validation of SquashMesh peering and the STX verdict handoff has not been run, and this is not a claim of per-case physical receiver verification or hardware certification. See the [v1.3.0 release notes](docs/RELEASE_V1.3.0.md) for the exact changes and limitations.
 
 
 <p align="center">
@@ -57,7 +57,7 @@ Tests transmit only after an explicit start and automatically stop at the config
 
 ## Version and What Changed
 
-**Latest public version: v1.2.0 — 369-Case Detection Suite, Category Runs & Faster Testing**
+**Latest public version: v1.3.0 — 459-Case Detection Suite, SquashMesh + STX & Wi-Fi Manager**
 
 Compared with v1.1.0 (172 cases), v1.2.0 contains **369 synthetic test scenarios**, including 7 fork-only cases for the retrodroid32 SquachWatch fork. It also adds:
 
@@ -66,7 +66,7 @@ Compared with v1.1.0 (172 cases), v1.2.0 contains **369 synthetic test scenarios
 - Serial `FIND`, `RUN <n>`, `SUITE <category>` and `VERSION`, a Workbench results summary, and an installer check of which build the board is running.
 - Fixes: SUITE can't restart mid-test, portrait buttons match their actions, a favorites memory overflow is fixed, and every board gets unique on-air addresses. **All synthetic addresses change once versus v1.1.0**, so re-baseline saved receiver logs.
 
-The default web installer shows the exact **FIRMWARE**, **VERSION**, and **WHAT CHANGED** for the chosen board and source commit. See [complete v1.2.0 release notes](docs/RELEASE_V1.2.0.md) and [GitHub release assets](https://github.com/retrodroid32/SquachEmit/releases/tag/v1.2.0). Earlier: [v1.1.0 notes](docs/RELEASE_V1.1.0.md) · [v1.0.0 notes](docs/RELEASE_V1.0.0.md).
+The default web installer shows the exact **FIRMWARE**, **VERSION**, and **WHAT CHANGED** for the chosen board and source commit. See [complete v1.3.0 release notes](docs/RELEASE_V1.3.0.md) and [GitHub release assets](https://github.com/retrodroid32/SquachEmit/releases/tag/v1.3.0). Earlier: [v1.2.0 notes](docs/RELEASE_V1.2.0.md) · [v1.1.0 notes](docs/RELEASE_V1.1.0.md) · [v1.0.0 notes](docs/RELEASE_V1.0.0.md).
 
 ## Install — browser only
 
@@ -74,7 +74,7 @@ The default web installer shows the exact **FIRMWARE**, **VERSION**, and **WHAT 
 
 1. Connect the intended SquachEmit ESP32 board using a **USB data cable** and desktop Chrome or Edge.
 2. Select the **exact board model**; firmware builds are not interchangeable.
-3. Select the **SquachEmit v1.2.0 — 369-Case Detection Suite** public firmware shown for your board. Check **VERSION** and **WHAT CHANGED** before installing.
+3. Select the **SquachEmit v1.3.0 — 459-Case Detection Suite** public firmware shown for your board. Check **VERSION** and **WHAT CHANGED** before installing.
 4. Confirm the board and use **Install** to flash directly in the browser.
 5. For test commands, use the installer's built-in **Serial Test Console** (115200 baud by default, with selectable baud rates). When it connects, it asks the board for `VERSION` and tells you whether it already runs the selected build.
 
@@ -86,9 +86,9 @@ There is **no requirement to download firmware files or run a manual flasher**. 
 
 | Board | Display/interface | Firmware |
 |---|---|---|
-| **CYD 3.2 ST7798** (ESP32-2432S032R / E32R32P) | 3.2-inch resistive touchscreen; animated Squachy, device-type test library | v1.2.0 public build; owner flashed/tested CYD 3.2, no certification |
-| **Waveshare ESP32-C5 Touch LCD 2.8** | ST7789, CST3530 capacitive touch | v1.2.0 public build; CI compiled, hardware verification pending |
-| **ESP32-S3 DevKitC-1** | USB serial test console | v1.2.0 public build; CI compiled, hardware verification pending |
+| **CYD 3.2 ST7798** (ESP32-2432S032R / E32R32P) | 3.2-inch resistive touchscreen; animated Squachy, device-type test library | v1.3.0 public build; owner flashed/tested CYD 3.2, no certification |
+| **Waveshare ESP32-C5 Touch LCD 2.8** | ST7789, CST3530 capacitive touch | v1.3.0 public build; CI compiled, hardware verification pending |
+| **ESP32-S3 DevKitC-1** | USB serial test console | v1.3.0 public build; CI compiled, hardware verification pending |
 
 The Waveshare C5 profile is **not** interchangeable with other ESP32-C5 2.8-inch touchscreen boards, and CYD 3.2 firmware is **not** compatible with CYD 2.8. See [CYD hardware notes](docs/CYD32-LAB.md) and [Waveshare C5 details](docs/WAVESHARE-C5.md).
 
