@@ -3,9 +3,9 @@
   "source": "retrodroid32/SquachWatch-CYD",
   "source_ref": "master",
   "signature_blob_sha": "1f63a08ce3eba4148d557312bb0d1abe8b18545c",
-  "baseline": "skizzophrenic/SquachWatch-CYD v1.50.0",
+  "baseline": "skizzophrenic/SquachWatch-CYD v1.56.0",
   "baseline_expected_source": "tests/cases.json",
-  "scope": "Fork-only expected category overrides. On-air physical verification is pending; all unaffected cases retain v1.50 expected. A Bluetooth name test does not use Bluetooth Classic inquiry.",
+  "scope": "Fork-only expected category overrides. On-air physical verification is pending; all unaffected cases retain v1.56 expected. A Bluetooth name test does not use Bluetooth Classic inquiry.",
   "overrides": {
     "OUI-AUTEL-EC5BCDE": "DRONE",
     "OUI-HUBSAN-98AAFC7": "DRONE",
