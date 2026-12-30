@@ -1536,11 +1536,12 @@
     notice('Verified firmware SHAs recorded for '+candidates.length+
       ' trial(s). Receiver results were preserved; no detections were invented.',false);
   }
-  // Fork's Freenove ESP32-S3 target is built with SERIAL_BAUD=115200.
+  // Fork's Freenove ESP32-S3 and T-Deck Plus targets are built with
+  // SERIAL_BAUD=115200; the CYD targets run at 2000000.
   // Preserve a connected receiver port's selected speed until disconnected.
   ui.receiverBoard.addEventListener('change',function(){
     if(devices.receiver.port || opening.receiver)return;
-    ui.receiverBaud.value=ui.receiverBoard.value==='FREENOVE-S3-3.5'?'115200':'2000000';
+    ui.receiverBaud.value=/^(FREENOVE-S3|TDECK)/.test(ui.receiverBoard.value)?'115200':'2000000';
     notice('Receiver selected: '+ui.receiverBoard.value+
       ' · suggested serial baud '+ui.receiverBaud.value+
       '. Confirm the receiver firmware settings before connecting.',false);
@@ -1691,7 +1692,7 @@
            ' records using fork-specific expectations? CSV files do not store receiver-library version. Only proceed if these records were captured against your fork.'))return;
       imported.forEach(function(row){
         if(!catalog[row.id])throw new Error('Unknown case: '+row.id);
-        if(!['CYD-2.8','CYD-3.2','FREENOVE-S3-3.5'].includes(row.receiver))
+        if(!['CYD-ST7789','CYD-ILI9341','CYD-3.2-ST7798','FREENOVE-S3-2.8','FREENOVE-S3-3.5','TDECK-PLUS'].includes(row.receiver))
           throw new Error('Unknown receiver board');
         if(!row.run_id)throw new Error('A run ID is required');
         if(row.observed&&!labels.has(row.observed))

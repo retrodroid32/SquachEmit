@@ -89,7 +89,7 @@ assert.equal(needsReceiver.length,458);
 const sameHardware={receiver:'FREENOVE-S3-3.5',receiverSha:'a'.repeat(40),emitterSha:'b'.repeat(40)};
 const mixed=[
   {id:fullPlan[0].id,emission:'ok',window:'complete',observed:'DRONE',
-   receiver:'CYD-2.8',receiver_sha:'a'.repeat(40),emitter_sha:'b'.repeat(40)},
+   receiver:'CYD-ST7789',receiver_sha:'a'.repeat(40),emitter_sha:'b'.repeat(40)},
   {id:fullPlan[1].id,emission:'ok',window:'complete',observed:'DRONE',
    receiver:'FREENOVE-S3-3.5',receiver_sha:'a'.repeat(40),emitter_sha:'b'.repeat(40)},
   {id:fullPlan[2].id,emission:'ok',window:'complete',observed:'DRONE',
@@ -140,7 +140,7 @@ assert.equal(core.parseTruth('TRUTH,{not JSON'),null);
 assert.equal(core.parseTruth('TRUTH,'+JSON.stringify({...sample,id:'<script>'})),null);
 assert.equal(core.parseTruth('TRUTH,'+JSON.stringify({...sample,seq:-1})),null);
 const trial=core.makeTrial(sample,{
-  runId:'s1',receiver:'CYD-3.2',receiverSha:sha,emitterSha:sha
+  runId:'s1',receiver:'CYD-3.2-ST7798',receiverSha:sha,emitterSha:sha
 },catalog);
 assert.equal(trial.emission,'pending');
 assert.equal(trial.window,'');
@@ -182,7 +182,7 @@ const negCsv=core.exportCsv([{...trial,notes:'-1+1|cmd',latency_ms:'-5'}]);
 assert.match(negCsv,/,'-1\+1\|cmd/,'a leading minus followed by a formula must be neutralized');
 assert.match(negCsv,/,-5,/,'plain negative numbers stay numeric for score_trials.py');
 const pendingCsv=core.exportCsv([core.makeTrial(sample,{
-  runId:'pending-01',receiver:'CYD-3.2',receiverSha:sha,emitterSha:sha
+  runId:'pending-01',receiver:'CYD-3.2-ST7798',receiverSha:sha,emitterSha:sha
 },catalog)]);
 const pendingImported=core.parseCsv(pendingCsv);
 assert.equal(pendingImported.length,1);
@@ -544,7 +544,7 @@ assert.match(html,/Retest receiver-unverified/);
 assert.match(app,/fork_expectations\.json/);
 assert.match(app,/FREENOVE-S3-3\.5/);
 assert.match(app,/cases\.length===459/);
-assert.match(app,/ui\.receiverBoard\.value==='FREENOVE-S3-3\.5'\?'115200':'2000000'/);
+assert.match(app,/\/\^\(FREENOVE-S3\|TDECK\)\/\.test\(ui\.receiverBoard\.value\)\?'115200':'2000000'/);
 
 assert.match(html,/id="caseSearch"[^>]*type="search"/);
 assert.match(html,/id="caseSearchClear"/);
@@ -603,14 +603,14 @@ assert.match(workflow,/node tests\/verify_workbench\.cjs/);
   const cat={};all.forEach(c=>{cat[c.id]=c;});
   const pos=all.find(c=>c.expected&&c.expected!=='NONE'),neg=all.find(c=>c.expected==='NONE');
   const s40='a'.repeat(40);
-  const base={run_id:'r',receiver:'CYD-3.2',receiver_sha:s40,emitter_sha:s40,emission:'ok',window:'complete',latency_ms:'',notes:''};
+  const base={run_id:'r',receiver:'CYD-3.2-ST7798',receiver_sha:s40,emitter_sha:s40,emission:'ok',window:'complete',latency_ms:'',notes:''};
   const rows=[
     {...base,id:pos.id,observed:pos.expected,latency_ms:'800'},             // TP
     {...base,id:pos.id,observed:'NONE',notes:'SCAN-VERIFIED: receiver scanned the whole window, no hit'}, // FN
     {...base,id:neg.id,observed:'FLOCK',notes:'<script>alert(1)</script>'}, // FP, hostile note
     {...base,id:pos.id,emission:'pending',window:'',observed:''}            // UNTESTED
   ];
-  const html=core.htmlReport(rows,cat,{generated:'2026-11-30 12:00:00 UTC',receiverBoard:'CYD-3.2',
+  const html=core.htmlReport(rows,cat,{generated:'2026-11-30 12:00:00 UTC',receiverBoard:'CYD-3.2-ST7798',
     receiverLibrary:'fork',receiverSha:s40,emitterSha:'<b>x</b>',runId:'lab-1'});
   assert.match(html,/^<!DOCTYPE html>/);
   assert.ok(!/<script/i.test(html),'no script in the report, notes are escaped');

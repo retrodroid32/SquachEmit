@@ -361,10 +361,10 @@
       // not an inferred actual device. Unknown IDs still fail closed.
       device=desc.split('|')[0].trim();
       if(!device||!(desc.includes('SYNTHETIC')||desc.includes('synthetic')))
-        throw Error('Missing v1.50 fixture label for '+id);
+        throw Error('Missing v1.56 fixture label for '+id);
       method='synthetic '+(c.carrier==='WIFI'?'Wi-Fi':'BLE')+
              ' '+(c.kind==='WifiAp'?'beacon':'advertisement')+
-             '; v1.50 receiver category '+expected;
+             '; v1.56 receiver category '+expected;
     } else if(id.startsWith('FORK-OUI-')) {
       device=desc.split('|')[0].trim();
       method='synthetic fork-only manufacturer Wi-Fi MAC beacon; no Remote ID';
@@ -473,13 +473,13 @@
       method=desc+' (negative control)';
     } else {
       // Fail closed rather than silently displaying an anonymous case
-      // when the firmware catalog grows beyond the reviewed v1.50 fixture names.
+      // when the firmware catalog grows beyond the reviewed v1.56 fixture names.
       throw Error('No device name mapped for signal '+id);
     }
     return device+' — '+method;
   }
   // Source-pinned receiver expectation overlay. Never alter the actual signal
-  // or mutate the upstream v1.50 catalog; fork-only labels affect scoring.
+  // or mutate the upstream v1.56 catalog; fork-only labels affect scoring.
   function receiverCatalog(base, profile, forkRules) {
     if(!Array.isArray(base)||!['fork','upstream'].includes(profile))
       throw Error('Invalid receiver catalog or profile');
