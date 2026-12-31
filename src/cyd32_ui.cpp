@@ -50,6 +50,7 @@ uint16_t kPurple=0xAC1F;
 uint16_t kCyan=0x07FF,kPink=0xF96F;
 constexpr uint16_t kVaporPink=0xFB99;
 constexpr uint16_t kVaporPurple=0xBB5F,kYellow=0xFFD2,kGreen=0x07E0;
+constexpr uint16_t kAmber=0xFD20;   // SquachWatch Theme::AMBER (menu-row label)
 constexpr uint16_t kWhite=0xFFFF,kMuted=0x7393,kInk=0x1801;
 constexpr uint16_t kFurDark=0x38C0,kFurMain=0x5941,kFurLight=0x9326;
 constexpr uint16_t kSkin=0xF60F,kSkinDark=0xCB88;
@@ -1732,14 +1733,14 @@ void firstSelected(){
   if(atRank(page*kPageRows,&raw))selected=raw;
 }
 void menuRow(int y,const char* title,const char* sub,bool chosen){
-  // SquachWatch page-tile style (Theme::drawPageButton): a filled
-  // purple-tint panel with a solid purple edge and a white label, not a
-  // hollow outline. The selected row brightens its fill and takes the
-  // pink accent edge.
-  lcd.fillRect(4,y+1,kW-10,34,blend(kBg,kPurple,chosen?112:56));
-  lcd.drawRect(4,y+1,kW-10,34,chosen?kPink:kPurple);
-  fit(15,y+4,title,280,kWhite,fontMode?2:1);
-  if(sub)fit(15,y+23,sub,282,blend(kMuted,kWhite,70),1);
+  // SquachWatch list-row tile (Theme::drawListRowPanel): a hollow panel
+  // floating on the scene with a thin purple edge and an AMBER label, not
+  // a filled card. The selected row takes an amber-tint fill + amber edge
+  // with a white label.
+  lcd.fillRect(4,y+1,kW-10,34,chosen?blend(kBg,kAmber,38):kBg);
+  lcd.drawRect(4,y+1,kW-10,34,chosen?kAmber:kPurple);
+  fit(15,y+4,title,280,chosen?kWhite:kAmber,fontMode?2:1);
+  if(sub)fit(15,y+23,sub,282,kMuted,1);
 }
 
 size_t favoriteCount(){
