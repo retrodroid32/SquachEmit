@@ -52,7 +52,7 @@ int main(){
   cyd32UiStreamState(nullptr,0,false,true); // UI STATE 1 MENU
   // Menu navigation to a real page remains functional: LIBRARY (row 1) then
   // TEST LIBRARY (row 0) now that the operational screens live under LIBRARY.
-  assert(touch(110,130)==Cyd32UiAction::None); // LIBRARY submenu
+  assert(touch(180,130)==Cyd32UiAction::None); // LIBRARY tile (top-right of grid)
   tick();
   assert(touch(110,78)==Cyd32UiAction::None);  // TEST LIBRARY
   tick();

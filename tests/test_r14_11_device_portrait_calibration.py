@@ -61,8 +61,7 @@ int main(int argc,char** argv){
    assert(mock_portrait_fit_saved);
  }else if(recovery){
    nextMenu();
-   touch(265,223);tick();    // page 2 (RECOVERY, HELP)
-   touch(145,65);tick();     // RECOVERY, row 0
+   touch(80,185);tick();     // RECOVERY tile (bottom-left of the grid)
    cyd32UiStreamState(nullptr,0,false,true); // RECOVERY
    MockDisplay::autoWizard=true;
    MockDisplay::wizardEpoch=mock_time_ms+350;

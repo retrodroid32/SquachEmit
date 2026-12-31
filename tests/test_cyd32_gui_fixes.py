@@ -116,9 +116,10 @@ int main(){
   ticks(15);                      // > 2 s: several refreshes
   assert(px(5,90)==kPurple);      // landscape fillRect(8,61,...) never ran
   { std::string t=drawn();assert(!has(t,"SERIAL TX SPACE"));assert(has(t,"UPTIME")); }
-  // 4. portrait MENU: page label replaces the ROTATE hint
+  // 4. MENU is an icon-tile grid: all entries at once, no page label or ROTATE hint
   menuPage=0;show(Screen::MainMenu);
-  { std::string t=drawn();assert(has(t,"PAGE 1/3"));assert(!has(t,"ROTATE: TOP-RIGHT")); }
+  { std::string t=drawn();assert(has(t,"SETTINGS"));assert(has(t,"HELP"));
+    assert(!has(t,"PAGE 1/3"));assert(!has(t,"ROTATE: TOP-RIGHT")); }
   // 5. portrait footer labels match their actions
   selected=7;show(Screen::Details);
   { std::string t=drawn();assert(has(t,"FAVORITES"));assert(has(t,"RUN"));assert(!has(t,"NEXT >")); }

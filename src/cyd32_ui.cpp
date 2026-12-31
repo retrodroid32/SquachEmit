@@ -50,6 +50,7 @@ uint16_t kPurple=0xAC1F;
 uint16_t kCyan=0x07FF,kPink=0xF96F;
 constexpr uint16_t kVaporPink=0xFB99;
 constexpr uint16_t kVaporPurple=0xBB5F,kYellow=0xFFD2,kGreen=0x07E0;
+constexpr uint16_t kAmber=0xFD20;   // SquachWatch Theme::AMBER (menu-row label)
 constexpr uint16_t kWhite=0xFFFF,kMuted=0x7393,kInk=0x1801;
 constexpr uint16_t kFurDark=0x38C0,kFurMain=0x5941,kFurLight=0x9326;
 constexpr uint16_t kSkin=0xF60F,kSkinDark=0xCB88;
@@ -1532,6 +1533,15 @@ const char* const menuTitles[kMenuEntries]={
 const char* const menuHints[kMenuEntries]={
  "DISPLAY, TESTING, SYSTEM","CASES, FAVORITES, HISTORY","FIRMWARE UPDATE STATUS",
  "HEAP, RADIO, UPTIME","BOOT AND TOUCH","USAGE AND SAFETY"};
+const uint16_t kMenuTileColors[kMenuEntries]={
+ kCyan,kVaporPink,kGreen,kAmber,kPink,kVaporPurple};
+// Short titles + status lines sized for the icon tiles (the long menuTitles
+// are kept for the portrait row list).
+const char* const kMenuTileTitles[kMenuEntries]={
+ "SETTINGS","LIBRARY","UPDATES","HEALTH","RECOVERY","HELP"};
+const char* const kMenuTileSubs[kMenuEntries]={
+ "DISPLAY, TESTING","CASES, HISTORY","FIRMWARE STATUS",
+ "HEAP, RADIO","BOOT & TOUCH","USAGE & SAFETY"};
 // LIBRARY submenu: the operational screens for picking and reviewing cases.
 constexpr uint8_t kLibEntries=5;
 const char* const libTitles[kLibEntries]={
@@ -1541,14 +1551,102 @@ const char* const libHints[kLibEntries]={
  "LAST TRANSMISSIONS","DRIVER EVENTS"};
 const Screen libTargets[kLibEntries]={Screen::Categories,Screen::QuickFilter,
  Screen::Favorites,Screen::History,Screen::Activity};
+// Shape-drawn category icons (~26px), each with a light highlight and a
+// white accent so they read like the SquachWatch tile art rather than flat
+// stamps. Centred on (cx,cy) in the tile's colour.
+void drawMenuIcon(uint8_t idx,int cx,int cy,uint16_t col){
+  const uint16_t lite=blend(col,kWhite,135),hi=kWhite;
+  switch(idx){
+    case 0:{ // SETTINGS - cog
+      static const int8_t gx[8]={12,9,0,-9,-12,-9,0,9},gy[8]={0,9,12,9,0,-9,-12,-9};
+      for(int k=0;k<8;++k)lcd.fillRect(cx+gx[k]-2,cy+gy[k]-2,5,5,col);
+      lcd.fillCircle(cx,cy,10,col);
+      lcd.fillCircle(cx-3,cy-3,3,lite);
+      lcd.fillCircle(cx,cy,4,kBg);lcd.drawCircle(cx,cy,4,lite);
+      break;}
+    case 1:{ // LIBRARY - three books
+      lcd.fillRoundRect(cx-12,cy-8,6,18,1,blend(kBg,col,180));
+      lcd.fillRoundRect(cx-5,cy-11,6,21,1,col);
+      lcd.fillRoundRect(cx+2,cy-9,7,19,1,lite);
+      lcd.drawFastHLine(cx-12,cy-6,6,hi);lcd.drawFastHLine(cx-5,cy-9,6,hi);
+      lcd.drawFastHLine(cx+2,cy-7,7,hi);
+      break;}
+    case 2:{ // UPDATES - download into a tray
+      lcd.fillRect(cx-2,cy-12,5,9,lite);
+      lcd.fillTriangle(cx-7,cy-4,cx+7,cy-4,cx,cy+6,lite);
+      lcd.fillRect(cx-1,cy-12,2,8,hi);
+      lcd.fillRect(cx-10,cy+5,3,6,col);lcd.fillRect(cx+7,cy+5,3,6,col);
+      lcd.fillRect(cx-10,cy+8,20,3,col);
+      break;}
+    case 3:{ // HEALTH - heart with a pulse trace
+      lcd.fillCircle(cx-5,cy-3,5,col);lcd.fillCircle(cx+5,cy-3,5,col);
+      lcd.fillTriangle(cx-9,cy-1,cx+9,cy-1,cx,cy+11,col);
+      lcd.fillCircle(cx-5,cy-4,2,lite);
+      lcd.drawLine(cx-8,cy+1,cx-4,cy+1,hi);lcd.drawLine(cx-4,cy+1,cx-2,cy-3,hi);
+      lcd.drawLine(cx-2,cy-3,cx+1,cy+5,hi);lcd.drawLine(cx+1,cy+5,cx+3,cy+1,hi);
+      lcd.drawLine(cx+3,cy+1,cx+8,cy+1,hi);
+      break;}
+    case 4:{ // RECOVERY - shield with a cross
+      lcd.fillRoundRect(cx-9,cy-11,19,9,2,col);
+      lcd.fillTriangle(cx-9,cy-3,cx+10,cy-3,cx,cy+12,col);
+      lcd.fillRect(cx-9,cy-11,3,9,lite);
+      lcd.fillRect(cx-2,cy-8,5,13,hi);lcd.fillRect(cx-6,cy-3,13,4,hi);
+      break;}
+    default:{ // HELP - ? in a disc
+      lcd.fillCircle(cx,cy,12,col);
+      lcd.fillCircle(cx-4,cy-4,3,lite);
+      lcd.fillRoundRect(cx-5,cy-8,10,4,2,hi);
+      lcd.fillRect(cx+2,cy-6,4,5,hi);
+      lcd.fillRect(cx-2,cy-2,4,4,hi);lcd.fillRect(cx-2,cy+1,4,3,hi);
+      lcd.fillRect(cx-2,cy+6,4,4,hi);
+      break;}
+  }
+}
+
+// One menu tile: a dark card with faint vaporwave stripes in its colour, a
+// coloured edge, the glyph at left, a bold title and a status line.
+void menuTile(int x,int y,int w,int h,const char* title,const char* sub,
+              uint16_t col,uint8_t glyph){
+  lcd.fillRect(x,y,w,h,blend(kBg,col,16));
+  for(int sx=x+6;sx<x+w-2;sx+=9)lcd.fillRect(sx,y+2,2,h-4,blend(kBg,col,40));
+  lcd.drawRect(x,y,w,h,col);
+  drawMenuIcon(glyph,x+22,y+h/2,col);
+  const int tx=x+40;
+  label(tx,y+10,title,kWhite,2);label(tx+1,y+10,title,kWhite,2); // bold: printed twice
+  if(sub)fit(tx,y+32,sub,w-46,blend(kMuted,col,70),1);
+}
+
+// Vertical variant for the narrow portrait tiles: icon centred on top, a
+// bold centred title and a centred status line under it (matches the
+// SquachWatch portrait hub layout).
+void menuTileV(int x,int y,int w,int h,const char* title,const char* sub,
+               uint16_t col,uint8_t glyph){
+  lcd.fillRect(x,y,w,h,blend(kBg,col,16));
+  for(int sx=x+5;sx<x+w-2;sx+=9)lcd.fillRect(sx,y+2,2,h-4,blend(kBg,col,40));
+  lcd.drawRect(x,y,w,h,col);
+  drawMenuIcon(glyph,x+w/2,y+20,col);
+  lcd.setTextFont(2);lcd.setTextSize(1);
+  const int tw=lcd.textWidth(title),tx=x+(w-tw)/2,ty=y+h-30;
+  label(tx,ty,title,kWhite,2);label(tx+1,ty,title,kWhite,2);
+  if(sub){
+    lcd.setTextFont(1);lcd.setTextSize(1);
+    const int sw=lcd.textWidth(sub);
+    const uint16_t sc=blend(kMuted,col,70);
+    if(sw<=w-8)label(x+(w-sw)/2,y+h-13,sub,sc,1);
+    else fit(x+4,y+h-13,sub,w-8,sc,1);
+  }
+}
+
 void mainMenuScreen(){
   lcd.fillScreen(kBg);titleBar();
-  for(uint8_t i=0;i<4;++i){
-    const uint8_t n=menuPage*4+i;
-    if(n<kMenuEntries)menuRow(46+i*39,menuTitles[n],menuHints[n]);
+  // 2 columns x 3 rows: all six entries at once, no pagination.
+  const int top=44,gap=6,colW=(kW-8-gap)/2,rowH=(216-top-2*gap)/3;
+  for(uint8_t n=0;n<kMenuEntries;++n){
+    const int c=n&1,r=n>>1;
+    menuTile(4+c*(colW+gap),top+r*(rowH+gap),colW,rowH,
+             kMenuTileTitles[n],kMenuTileSubs[n],kMenuTileColors[n],n);
   }
-  char count[24];snprintf(count,sizeof(count),"PAGE %u/2",(unsigned)(menuPage+1));
-  label(12,201,count,kMuted);footer("HOME",menuPage?"< PREV":"",menuPage<1?"NEXT >":"");
+  footer("HOME","","");
 }
 // LIBRARY submenu screen (5 case/review tools across 2 pages).
 void libraryMenuScreen(){
@@ -1732,11 +1830,13 @@ void firstSelected(){
   if(atRank(page*kPageRows,&raw))selected=raw;
 }
 void menuRow(int y,const char* title,const char* sub,bool chosen){
-  // Native SquachWatch settings row: squared panel, thin purple outline,
-  // no rounded glossy cards and no crowded filter pills.
-  lcd.fillRect(4,y+1,kW-10,34,chosen?0x2825:kBg);
-  lcd.drawRect(4,y+1,kW-10,34,chosen?kPink:kPurple);
-  fit(15,y+4,title,280,chosen?kWhite:kCyan,fontMode?2:1);
+  // SquachWatch list-row tile (Theme::drawListRowPanel): a hollow panel
+  // floating on the scene with a thin purple edge and an AMBER label, not
+  // a filled card. The selected row takes an amber-tint fill + amber edge
+  // with a white label.
+  lcd.fillRect(4,y+1,kW-10,34,chosen?blend(kBg,kAmber,38):kBg);
+  lcd.drawRect(4,y+1,kW-10,34,chosen?kAmber:kPurple);
+  fit(15,y+4,title,280,chosen?kWhite:kAmber,fontMode?2:1);
   if(sub)fit(15,y+23,sub,282,kMuted,1);
 }
 
@@ -2782,6 +2882,18 @@ void portraitPage(const char* active,uint32_t remaining,bool suite){
     button(163,287,74,30,batteryDisplayVolts?"SHOW V":"SHOW %");
     return;
   }
+  if(screen==Screen::MainMenu){
+    // Portrait icon-tile grid: 2 columns x 3 rows, all six at once.
+    const int top=55,gap=6,colW=(240-10-gap)/2,rowH=(278-top-2*gap)/3;
+    for(uint8_t n=0;n<kMenuEntries;++n){
+      const int c=n&1,r=n>>1;
+      menuTileV(5+c*(colW+gap),top+r*(rowH+gap),colW,rowH,
+                kMenuTileTitles[n],kMenuTileSubs[n],kMenuTileColors[n],n);
+    }
+    button(3,287,74,30,"BACK");
+    if((active&&*active)||suite||playlistRunning)button(83,287,74,30,"STOP");
+    return;
+  }
   for(int i=0;i<4;++i){
     const char* head="",*sub="";
     char labelBuf[64]={0},value[48]={0};
@@ -3116,10 +3228,7 @@ Cyd32UiAction portraitTap(int x,int y,bool active,bool suite){
       screen=Screen::MainMenu;redraw=true;return Cyd32UiAction::None;
     }
     const int px=x<160?150:250;
-    if(screen==Screen::MainMenu){
-      if(x<160){if(menuPage)--menuPage;}else if(menuPage<2)++menuPage;
-      redraw=true;return Cyd32UiAction::None;
-    }
+    if(screen==Screen::MainMenu)return Cyd32UiAction::None; // grid: no paging
     if(screen==Screen::Categories)return touchCategories(px,218);
     if(screen==Screen::Library)return touchLibrary(px,218,active);
     if(screen==Screen::Favorites)return touchFavorites(px,218);
@@ -3150,18 +3259,25 @@ Cyd32UiAction portraitTap(int x,int y,bool active,bool suite){
     if(screen==Screen::Help)return touchHelp(px,218);
     screen=Screen::MainMenu;redraw=true;return Cyd32UiAction::None;
   }
+  if(screen==Screen::MainMenu){
+    // 2x3 portrait icon-tile grid (see portraitPage MainMenu geometry).
+    const int top=55,gap=6,colW=(240-10-gap)/2,rowH=(278-top-2*gap)/3;
+    if(y>=top&&y<top+3*(rowH+gap)&&x>=5&&x<5+2*(colW+gap)){
+      const int col=(x-5)>=(colW+gap)?1:0, row=(y-top)/(rowH+gap);
+      const int n=row*2+col;
+      if(row<3&&n<kMenuEntries){
+        static const Screen targets[]={Screen::Settings,Screen::LibraryMenu,
+          Screen::OtaInfo,Screen::Diagnostics,Screen::Recovery,Screen::Help};
+        openedFromMainMenu=true;menuReturnTarget=Screen::MainMenu;quickFromCategories=false;
+        settingsSubmenuFlow=false;settingsGroup=SG_LANDING;screen=targets[n];
+        if(screen==Screen::LibraryMenu)menuPage=0;redraw=true;
+      }
+    }
+    return Cyd32UiAction::None;
+  }
   if(y<65||y>=261)return Cyd32UiAction::None;
   const int i=(y-65)/49;
-  if(screen==Screen::MainMenu){
-    const int n=menuPage*4+i;
-    if(n<kMenuEntries){
-      static const Screen targets[]={Screen::Settings,Screen::LibraryMenu,
-        Screen::OtaInfo,Screen::Diagnostics,Screen::Recovery,Screen::Help};
-      openedFromMainMenu=true;menuReturnTarget=Screen::MainMenu;quickFromCategories=false;
-      settingsSubmenuFlow=false;settingsGroup=SG_LANDING;screen=targets[n];
-      if(screen==Screen::LibraryMenu)menuPage=0;redraw=true;
-    }
-  }else if(screen==Screen::LibraryMenu){
+  if(screen==Screen::LibraryMenu){
     const int n=menuPage*4+i;
     if(n<kLibEntries){
       openedFromMainMenu=true;menuReturnTarget=Screen::LibraryMenu;quickFromCategories=false;
@@ -3896,12 +4012,12 @@ Cyd32UiAction cyd32UiTick(const char* active,uint32_t remaining,bool suite){
     }else if(screen==Screen::MainMenu){
       if(y>=kFooterY){
         if(x<108)screen=Screen::Home;
-        else if(x<213){if(menuPage)--menuPage;}
-        else if(menuPage<1)++menuPage;
         redraw=true;
-      }else if(y>=46&&y<202){
-        const uint8_t n=menuPage*4+(uint8_t)((y-46)/39);
-        if(n<kMenuEntries){
+      }else if(y>=44&&y<221&&x>=4){
+        // 2 columns x 3 rows of icon tiles (see mainMenuScreen geometry).
+        const uint8_t c=x>=163?1:0, r=(uint8_t)((y-44)/59);
+        const uint8_t n=(uint8_t)(r*2+c);
+        if(r<3&&n<kMenuEntries){
           const Screen targets[]={Screen::Settings,Screen::LibraryMenu,
             Screen::OtaInfo,Screen::Diagnostics,Screen::Recovery,Screen::Help};
           openedFromMainMenu=true;menuReturnTarget=Screen::MainMenu;quickFromCategories=false;
