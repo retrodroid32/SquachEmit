@@ -6,7 +6,7 @@
     "include": "360c63bba853924d0f4c590c775386070b1716e8",
     "lib": "bbb71a1b441d98f3ada5d709c4b67a1c3395d161",
     "platformio.ini": "164cce2b6041ee92f2c4e05282aa49911cc610ce",
-    "src": "c61e211b74f1a34d5f87c3a68f8421d39eddfec0"
+    "src": "0406bbaf3756b31ff578b2c474211544133ffd52"
   },
   "builds": {
     "cyd32-st7798": {

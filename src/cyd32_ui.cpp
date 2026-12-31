@@ -1616,6 +1616,27 @@ void menuTile(int x,int y,int w,int h,const char* title,const char* sub,
   if(sub)fit(tx,y+32,sub,w-46,blend(kMuted,col,70),1);
 }
 
+// Vertical variant for the narrow portrait tiles: icon centred on top, a
+// bold centred title and a centred status line under it (matches the
+// SquachWatch portrait hub layout).
+void menuTileV(int x,int y,int w,int h,const char* title,const char* sub,
+               uint16_t col,uint8_t glyph){
+  lcd.fillRect(x,y,w,h,blend(kBg,col,16));
+  for(int sx=x+5;sx<x+w-2;sx+=9)lcd.fillRect(sx,y+2,2,h-4,blend(kBg,col,40));
+  lcd.drawRect(x,y,w,h,col);
+  drawMenuIcon(glyph,x+w/2,y+20,col);
+  lcd.setTextFont(2);lcd.setTextSize(1);
+  const int tw=lcd.textWidth(title),tx=x+(w-tw)/2,ty=y+h-30;
+  label(tx,ty,title,kWhite,2);label(tx+1,ty,title,kWhite,2);
+  if(sub){
+    lcd.setTextFont(1);lcd.setTextSize(1);
+    const int sw=lcd.textWidth(sub);
+    const uint16_t sc=blend(kMuted,col,70);
+    if(sw<=w-8)label(x+(w-sw)/2,y+h-13,sub,sc,1);
+    else fit(x+4,y+h-13,sub,w-8,sc,1);
+  }
+}
+
 void mainMenuScreen(){
   lcd.fillScreen(kBg);titleBar();
   // 2 columns x 3 rows: all six entries at once, no pagination.
@@ -2861,6 +2882,18 @@ void portraitPage(const char* active,uint32_t remaining,bool suite){
     button(163,287,74,30,batteryDisplayVolts?"SHOW V":"SHOW %");
     return;
   }
+  if(screen==Screen::MainMenu){
+    // Portrait icon-tile grid: 2 columns x 3 rows, all six at once.
+    const int top=55,gap=6,colW=(240-10-gap)/2,rowH=(278-top-2*gap)/3;
+    for(uint8_t n=0;n<kMenuEntries;++n){
+      const int c=n&1,r=n>>1;
+      menuTileV(5+c*(colW+gap),top+r*(rowH+gap),colW,rowH,
+                kMenuTileTitles[n],kMenuTileSubs[n],kMenuTileColors[n],n);
+    }
+    button(3,287,74,30,"BACK");
+    if((active&&*active)||suite||playlistRunning)button(83,287,74,30,"STOP");
+    return;
+  }
   for(int i=0;i<4;++i){
     const char* head="",*sub="";
     char labelBuf[64]={0},value[48]={0};
@@ -3195,10 +3228,7 @@ Cyd32UiAction portraitTap(int x,int y,bool active,bool suite){
       screen=Screen::MainMenu;redraw=true;return Cyd32UiAction::None;
     }
     const int px=x<160?150:250;
-    if(screen==Screen::MainMenu){
-      if(x<160){if(menuPage)--menuPage;}else if(menuPage<2)++menuPage;
-      redraw=true;return Cyd32UiAction::None;
-    }
+    if(screen==Screen::MainMenu)return Cyd32UiAction::None; // grid: no paging
     if(screen==Screen::Categories)return touchCategories(px,218);
     if(screen==Screen::Library)return touchLibrary(px,218,active);
     if(screen==Screen::Favorites)return touchFavorites(px,218);
@@ -3229,18 +3259,25 @@ Cyd32UiAction portraitTap(int x,int y,bool active,bool suite){
     if(screen==Screen::Help)return touchHelp(px,218);
     screen=Screen::MainMenu;redraw=true;return Cyd32UiAction::None;
   }
+  if(screen==Screen::MainMenu){
+    // 2x3 portrait icon-tile grid (see portraitPage MainMenu geometry).
+    const int top=55,gap=6,colW=(240-10-gap)/2,rowH=(278-top-2*gap)/3;
+    if(y>=top&&y<top+3*(rowH+gap)&&x>=5&&x<5+2*(colW+gap)){
+      const int col=(x-5)>=(colW+gap)?1:0, row=(y-top)/(rowH+gap);
+      const int n=row*2+col;
+      if(row<3&&n<kMenuEntries){
+        static const Screen targets[]={Screen::Settings,Screen::LibraryMenu,
+          Screen::OtaInfo,Screen::Diagnostics,Screen::Recovery,Screen::Help};
+        openedFromMainMenu=true;menuReturnTarget=Screen::MainMenu;quickFromCategories=false;
+        settingsSubmenuFlow=false;settingsGroup=SG_LANDING;screen=targets[n];
+        if(screen==Screen::LibraryMenu)menuPage=0;redraw=true;
+      }
+    }
+    return Cyd32UiAction::None;
+  }
   if(y<65||y>=261)return Cyd32UiAction::None;
   const int i=(y-65)/49;
-  if(screen==Screen::MainMenu){
-    const int n=menuPage*4+i;
-    if(n<kMenuEntries){
-      static const Screen targets[]={Screen::Settings,Screen::LibraryMenu,
-        Screen::OtaInfo,Screen::Diagnostics,Screen::Recovery,Screen::Help};
-      openedFromMainMenu=true;menuReturnTarget=Screen::MainMenu;quickFromCategories=false;
-      settingsSubmenuFlow=false;settingsGroup=SG_LANDING;screen=targets[n];
-      if(screen==Screen::LibraryMenu)menuPage=0;redraw=true;
-    }
-  }else if(screen==Screen::LibraryMenu){
+  if(screen==Screen::LibraryMenu){
     const int n=menuPage*4+i;
     if(n<kLibEntries){
       openedFromMainMenu=true;menuReturnTarget=Screen::LibraryMenu;quickFromCategories=false;
