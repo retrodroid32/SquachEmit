@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-MAINLINE = 'v1.3.0'
+MAINLINE = 'v1.3.1'
 
 
 class MainlineVersionTests(unittest.TestCase):
