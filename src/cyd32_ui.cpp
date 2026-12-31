@@ -1732,12 +1732,14 @@ void firstSelected(){
   if(atRank(page*kPageRows,&raw))selected=raw;
 }
 void menuRow(int y,const char* title,const char* sub,bool chosen){
-  // Native SquachWatch settings row: squared panel, thin purple outline,
-  // no rounded glossy cards and no crowded filter pills.
-  lcd.fillRect(4,y+1,kW-10,34,chosen?0x2825:kBg);
+  // SquachWatch page-tile style (Theme::drawPageButton): a filled
+  // purple-tint panel with a solid purple edge and a white label, not a
+  // hollow outline. The selected row brightens its fill and takes the
+  // pink accent edge.
+  lcd.fillRect(4,y+1,kW-10,34,blend(kBg,kPurple,chosen?112:56));
   lcd.drawRect(4,y+1,kW-10,34,chosen?kPink:kPurple);
-  fit(15,y+4,title,280,chosen?kWhite:kCyan,fontMode?2:1);
-  if(sub)fit(15,y+23,sub,282,kMuted,1);
+  fit(15,y+4,title,280,kWhite,fontMode?2:1);
+  if(sub)fit(15,y+23,sub,282,blend(kMuted,kWhite,70),1);
 }
 
 size_t favoriteCount(){
