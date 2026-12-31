@@ -44,7 +44,7 @@ int main(){
   // The operational screens now live under the LIBRARY submenu; opening one
   // and backing out returns to LIBRARY, and LIBRARY backs to the Main Menu.
   touch(20,8);mark("menu");                 // MENU
-  touch(150,104);mark("library");           // Main Menu row 1 -> LIBMENU
+  touch(240,70);mark("library");            // Main Menu LIBRARY tile (top-right) -> LIBMENU
   touch(150,65);mark("lib_testlib");        // LIBRARY row 0 -> CATEGORIES
   touch(50,226);mark("back_testlib");       // -> LIBMENU
   touch(150,104);mark("lib_quick");         // LIBRARY row 1 -> QUICKFILTER
@@ -55,7 +55,7 @@ int main(){
   touch(50,226);mark("back_history");       // -> LIBMENU
   touch(50,226);mark("lib_back_menu");      // LIBMENU BACK -> MENU
   // Nested shortcut: TEST LIBRARY -> SIGNALS list and back to TEST LIBRARY.
-  touch(150,104);touch(150,65);mark("to_categories"); // LIBRARY -> CATEGORIES
+  touch(240,70);touch(150,65);mark("to_categories"); // LIBRARY tile -> CATEGORIES
   touch(150,60);mark("nested_signals");     // category row -> SIGNALS (Library)
   touch(50,226);mark("back_signals");       // -> CATEGORIES
   // Portrait: same LIBRARY submenu flow.

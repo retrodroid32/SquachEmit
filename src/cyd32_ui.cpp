@@ -1533,6 +1533,15 @@ const char* const menuTitles[kMenuEntries]={
 const char* const menuHints[kMenuEntries]={
  "DISPLAY, TESTING, SYSTEM","CASES, FAVORITES, HISTORY","FIRMWARE UPDATE STATUS",
  "HEAP, RADIO, UPTIME","BOOT AND TOUCH","USAGE AND SAFETY"};
+const uint16_t kMenuTileColors[kMenuEntries]={
+ kCyan,kVaporPink,kGreen,kAmber,kPink,kVaporPurple};
+// Short titles + status lines sized for the icon tiles (the long menuTitles
+// are kept for the portrait row list).
+const char* const kMenuTileTitles[kMenuEntries]={
+ "SETTINGS","LIBRARY","UPDATES","HEALTH","RECOVERY","HELP"};
+const char* const kMenuTileSubs[kMenuEntries]={
+ "DISPLAY, TESTING","CASES, HISTORY","FIRMWARE STATUS",
+ "HEAP, RADIO","BOOT & TOUCH","USAGE & SAFETY"};
 // LIBRARY submenu: the operational screens for picking and reviewing cases.
 constexpr uint8_t kLibEntries=5;
 const char* const libTitles[kLibEntries]={
@@ -1542,14 +1551,81 @@ const char* const libHints[kLibEntries]={
  "LAST TRANSMISSIONS","DRIVER EVENTS"};
 const Screen libTargets[kLibEntries]={Screen::Categories,Screen::QuickFilter,
  Screen::Favorites,Screen::History,Screen::Activity};
+// Shape-drawn category icons (~26px), each with a light highlight and a
+// white accent so they read like the SquachWatch tile art rather than flat
+// stamps. Centred on (cx,cy) in the tile's colour.
+void drawMenuIcon(uint8_t idx,int cx,int cy,uint16_t col){
+  const uint16_t lite=blend(col,kWhite,135),hi=kWhite;
+  switch(idx){
+    case 0:{ // SETTINGS - cog
+      static const int8_t gx[8]={12,9,0,-9,-12,-9,0,9},gy[8]={0,9,12,9,0,-9,-12,-9};
+      for(int k=0;k<8;++k)lcd.fillRect(cx+gx[k]-2,cy+gy[k]-2,5,5,col);
+      lcd.fillCircle(cx,cy,10,col);
+      lcd.fillCircle(cx-3,cy-3,3,lite);
+      lcd.fillCircle(cx,cy,4,kBg);lcd.drawCircle(cx,cy,4,lite);
+      break;}
+    case 1:{ // LIBRARY - three books
+      lcd.fillRoundRect(cx-12,cy-8,6,18,1,blend(kBg,col,180));
+      lcd.fillRoundRect(cx-5,cy-11,6,21,1,col);
+      lcd.fillRoundRect(cx+2,cy-9,7,19,1,lite);
+      lcd.drawFastHLine(cx-12,cy-6,6,hi);lcd.drawFastHLine(cx-5,cy-9,6,hi);
+      lcd.drawFastHLine(cx+2,cy-7,7,hi);
+      break;}
+    case 2:{ // UPDATES - download into a tray
+      lcd.fillRect(cx-2,cy-12,5,9,lite);
+      lcd.fillTriangle(cx-7,cy-4,cx+7,cy-4,cx,cy+6,lite);
+      lcd.fillRect(cx-1,cy-12,2,8,hi);
+      lcd.fillRect(cx-10,cy+5,3,6,col);lcd.fillRect(cx+7,cy+5,3,6,col);
+      lcd.fillRect(cx-10,cy+8,20,3,col);
+      break;}
+    case 3:{ // HEALTH - heart with a pulse trace
+      lcd.fillCircle(cx-5,cy-3,5,col);lcd.fillCircle(cx+5,cy-3,5,col);
+      lcd.fillTriangle(cx-9,cy-1,cx+9,cy-1,cx,cy+11,col);
+      lcd.fillCircle(cx-5,cy-4,2,lite);
+      lcd.drawLine(cx-8,cy+1,cx-4,cy+1,hi);lcd.drawLine(cx-4,cy+1,cx-2,cy-3,hi);
+      lcd.drawLine(cx-2,cy-3,cx+1,cy+5,hi);lcd.drawLine(cx+1,cy+5,cx+3,cy+1,hi);
+      lcd.drawLine(cx+3,cy+1,cx+8,cy+1,hi);
+      break;}
+    case 4:{ // RECOVERY - shield with a cross
+      lcd.fillRoundRect(cx-9,cy-11,19,9,2,col);
+      lcd.fillTriangle(cx-9,cy-3,cx+10,cy-3,cx,cy+12,col);
+      lcd.fillRect(cx-9,cy-11,3,9,lite);
+      lcd.fillRect(cx-2,cy-8,5,13,hi);lcd.fillRect(cx-6,cy-3,13,4,hi);
+      break;}
+    default:{ // HELP - ? in a disc
+      lcd.fillCircle(cx,cy,12,col);
+      lcd.fillCircle(cx-4,cy-4,3,lite);
+      lcd.fillRoundRect(cx-5,cy-8,10,4,2,hi);
+      lcd.fillRect(cx+2,cy-6,4,5,hi);
+      lcd.fillRect(cx-2,cy-2,4,4,hi);lcd.fillRect(cx-2,cy+1,4,3,hi);
+      lcd.fillRect(cx-2,cy+6,4,4,hi);
+      break;}
+  }
+}
+
+// One menu tile: a dark card with faint vaporwave stripes in its colour, a
+// coloured edge, the glyph at left, a bold title and a status line.
+void menuTile(int x,int y,int w,int h,const char* title,const char* sub,
+              uint16_t col,uint8_t glyph){
+  lcd.fillRect(x,y,w,h,blend(kBg,col,16));
+  for(int sx=x+6;sx<x+w-2;sx+=9)lcd.fillRect(sx,y+2,2,h-4,blend(kBg,col,40));
+  lcd.drawRect(x,y,w,h,col);
+  drawMenuIcon(glyph,x+22,y+h/2,col);
+  const int tx=x+40;
+  label(tx,y+10,title,kWhite,2);label(tx+1,y+10,title,kWhite,2); // bold: printed twice
+  if(sub)fit(tx,y+32,sub,w-46,blend(kMuted,col,70),1);
+}
+
 void mainMenuScreen(){
   lcd.fillScreen(kBg);titleBar();
-  for(uint8_t i=0;i<4;++i){
-    const uint8_t n=menuPage*4+i;
-    if(n<kMenuEntries)menuRow(46+i*39,menuTitles[n],menuHints[n]);
+  // 2 columns x 3 rows: all six entries at once, no pagination.
+  const int top=44,gap=6,colW=(kW-8-gap)/2,rowH=(216-top-2*gap)/3;
+  for(uint8_t n=0;n<kMenuEntries;++n){
+    const int c=n&1,r=n>>1;
+    menuTile(4+c*(colW+gap),top+r*(rowH+gap),colW,rowH,
+             kMenuTileTitles[n],kMenuTileSubs[n],kMenuTileColors[n],n);
   }
-  char count[24];snprintf(count,sizeof(count),"PAGE %u/2",(unsigned)(menuPage+1));
-  label(12,201,count,kMuted);footer("HOME",menuPage?"< PREV":"",menuPage<1?"NEXT >":"");
+  footer("HOME","","");
 }
 // LIBRARY submenu screen (5 case/review tools across 2 pages).
 void libraryMenuScreen(){
@@ -3899,12 +3975,12 @@ Cyd32UiAction cyd32UiTick(const char* active,uint32_t remaining,bool suite){
     }else if(screen==Screen::MainMenu){
       if(y>=kFooterY){
         if(x<108)screen=Screen::Home;
-        else if(x<213){if(menuPage)--menuPage;}
-        else if(menuPage<1)++menuPage;
         redraw=true;
-      }else if(y>=46&&y<202){
-        const uint8_t n=menuPage*4+(uint8_t)((y-46)/39);
-        if(n<kMenuEntries){
+      }else if(y>=44&&y<221&&x>=4){
+        // 2 columns x 3 rows of icon tiles (see mainMenuScreen geometry).
+        const uint8_t c=x>=163?1:0, r=(uint8_t)((y-44)/59);
+        const uint8_t n=(uint8_t)(r*2+c);
+        if(r<3&&n<kMenuEntries){
           const Screen targets[]={Screen::Settings,Screen::LibraryMenu,
             Screen::OtaInfo,Screen::Diagnostics,Screen::Recovery,Screen::Help};
           openedFromMainMenu=true;menuReturnTarget=Screen::MainMenu;quickFromCategories=false;

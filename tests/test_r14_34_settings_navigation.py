@@ -50,7 +50,7 @@ int main(){
   touch(20,8);mark("menu");             // header -> Main Menu
 
   // LIBRARY submenu: operational screens return to LIBRARY, not Main Menu.
-  touch(150,104);mark("libmenu");       // Main Menu row 1 = LIBRARY
+  touch(240,70);mark("libmenu");        // Main Menu LIBRARY tile (top-right)
   touch(150,65);mark("testlib");        // LIBRARY row 0 = TEST LIBRARY
   touch(50,226);mark("back_testlib");   // BACK -> LIBRARY
   touch(150,143);mark("favorites");     // LIBRARY row 2 = FAVORITES
@@ -73,7 +73,7 @@ int main(){
   touch(50,226);mark("main_menu");      // landing BACK -> Main Menu
 
   // Health/Diagnostics from the Main Menu backs to the Main Menu.
-  touch(150,182);mark("health");        // Main Menu row 3 = HEALTH/DIAGNOSTICS
+  touch(240,130);mark("health");        // Main Menu HEALTH tile (mid-right)
   touch(50,226);mark("back_health");
   return 0;
 }
