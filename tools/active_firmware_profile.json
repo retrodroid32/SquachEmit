@@ -32,7 +32,7 @@
         "SquachWatch-style icon-tile menu (landscape + portrait).",
         "A finished, stopped or replaced suite leaves nothing behind; only a power loss or reset can be resumed.",
         "Same catalog check as the Workbench: a saved run is ignored after a firmware update changes the case list.",
-        "Boot banner, VERSION and BUILD report v1.3.0 and the exact CI commit.",
+        "Boot banner, VERSION and BUILD report v1.3.1 and the exact CI commit.",
         "459 bounded synthetic BLE/Wi-Fi cases; physical receiver pass/fail not verified for every case; no automatic RF transmission.",
         "New families: raw 802.11 fixtures (Flock probes, pwnagotchi, evil-twin pair, bounded explicit-start deauth/disassoc burst), BLE tracker service-data + Flock GATT/name, and gap probes stock SquachWatch does NOT flag (NONE)."
       ]
@@ -46,7 +46,7 @@
         "SquachWatch-style icon-tile menu (landscape + portrait).",
         "A finished, stopped or replaced suite leaves nothing behind; only a power loss or reset can be resumed.",
         "Same catalog check as the Workbench: a saved run is ignored after a firmware update changes the case list.",
-        "Boot banner, VERSION and BUILD report v1.3.0 and the exact CI commit.",
+        "Boot banner, VERSION and BUILD report v1.3.1 and the exact CI commit.",
         "459 bounded synthetic BLE/Wi-Fi cases; physical receiver pass/fail not verified for every case; no automatic RF transmission.",
         "New families: raw 802.11 fixtures (Flock probes, pwnagotchi, evil-twin pair, bounded explicit-start deauth/disassoc burst), BLE tracker service-data + Flock GATT/name, and gap probes stock SquachWatch does NOT flag (NONE)."
       ]
